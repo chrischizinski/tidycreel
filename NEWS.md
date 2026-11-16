@@ -1674,6 +1674,11 @@
   read as 5-digit codes, restoring a lost leading zero (`2134` is `02134`), and
   a zip that is not a whole number is refused.
 
+* `citation("tidycreel")` gives the year of the release being cited (#380):
+  the CRAN publication date, else the date the package was built. It used the
+  year `citation()` was run, so one version was cited with a different year
+  depending on when someone looked it up.
+
 * `simulate_creel_data()`: the harvested fish in the species catch table now sum
   to each interview's `catch_kept`, and the released fish to
   `catch_total - catch_kept` (#651). The interview's kept fish are split across

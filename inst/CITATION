@@ -1,3 +1,11 @@
+# The year belongs to the release being cited (GH #380): CRAN's publication
+# date, else the build date, else a DESCRIPTION Date. Only an unbuilt source
+# tree (load_all()) falls back to the current year.
+year_source <- meta$`Date/Publication`
+if (is.null(year_source)) year_source <- meta$Packaged
+if (is.null(year_source)) year_source <- meta$Date
+if (is.null(year_source)) year_source <- format(Sys.Date(), "%Y")
+
 bibentry(
   bibtype = "Manual",
   title   = "tidycreel: Tidy Interface for Creel Survey Design and Analysis",
@@ -7,7 +15,7 @@ bibentry(
     role    = c("aut", "cre"),
     comment = c(ORCID = "0000-0001-9294-2588")
   ),
-  year  = format(Sys.Date(), "%Y"),
+  year  = substr(year_source, 1, 4),
   note  = paste0("R package version ", meta$Version),
   url   = "https://github.com/chrischizinski/tidycreel"
 )
