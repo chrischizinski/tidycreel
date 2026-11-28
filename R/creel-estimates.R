@@ -8863,8 +8863,15 @@ product_total_df <- function(var_total, var_rate, df_rate, var_effort, df_effort
   } else if (sum(var_effort) > 0) {
     var_effort <- var_effort * effort_side / sum(var_effort)
   } else {
-    # Effort known exactly but a calibration term remains: shared evenly.
-    var_effort[] <- effort_side / length(var_effort)
+    # Effort known exactly but a calibration term remains: shared evenly
+    # over the strata whose effort df is known. A known-zero cell carries no
+    # df and must not be handed a share of it.
+    known <- !is.na(df_effort)
+    var_effort[] <- 0
+    if (!any(known) && effort_side > 0) {
+      return(NA_real_)
+    }
+    var_effort[known] <- effort_side / sum(known)
   }
   as.numeric(satterthwaite_df( # nolint: object_usage_linter
     matrix(c(var_rate, var_effort), nrow = 1L),
@@ -8947,9 +8954,11 @@ compute_stratum_product_sum <- function(
     est <- e_est * r_est
     pv <- add_calibration(product_total_variance(e_est, e_se, r_est, r_se, product_variance), est)
     se_val <- sqrt(pv)
-    df_ci <- product_total_df(
-      pv, e_est^2 * r_se^2, rate_df$.ci_df_part, r_est^2 * e_se^2, effort_df$.ci_df_part
+    terms <- list(
+      var_rate = e_est^2 * r_se^2, df_rate = rate_df$.ci_df_part,
+      var_effort = r_est^2 * e_se^2, df_effort = effort_df$.ci_df_part
     )
+    df_ci <- product_total_df(pv, terms$var_rate, terms$df_rate, terms$var_effort, terms$df_effort)
     ci <- .ci(est, se_val, design_t_crit(se_val, conf_level, df_ci))
     out <- data.frame(
       estimate = est,
@@ -8962,6 +8971,7 @@ compute_stratum_product_sum <- function(
     # Same transport as the stratified branch below: every path of this helper
     # reports the df its interval used, which the caller records (GH #585).
     attr(out, "ci_df") <- rep_len(as.numeric(df_ci), nrow(out))
+    attr(out, "df_terms") <- terms
     return(out)
   }
 
@@ -9042,7 +9052,11 @@ compute_stratum_product_sum <- function(
     pv <- add_calibration(pv, est)
     n <- sum(merged$.n_sh)
     se_val <- sqrt(pv)
-    df_ci <- product_total_df(pv, merged$.v_rate, merged[[df_r]], merged$.v_effort, merged[[df_e]])
+    terms <- list(
+      var_rate = merged$.v_rate, df_rate = merged[[df_r]],
+      var_effort = merged$.v_effort, df_effort = merged[[df_e]]
+    )
+    df_ci <- product_total_df(pv, terms$var_rate, terms$df_rate, terms$var_effort, terms$df_effort)
     ci <- .ci(est, se_val, design_t_crit(se_val, conf_level, df_ci))
     out <- data.frame(
       estimate = est,
@@ -9072,6 +9086,8 @@ compute_stratum_product_sum <- function(
     # of these (the sectioned lake row) can combine them (GH #409, #705), and
     # the caller records it on the estimate (GH #585).
     attr(out, "ci_df") <- rep_len(as.numeric(df_ci), nrow(out))
+    # Its rate and effort terms, for a sectioned lake row's df (GH #705).
+    attr(out, "df_terms") <- terms
     out
   } else {
     # Sum strata within each interview_by_vars group; compute per-group df (#94)

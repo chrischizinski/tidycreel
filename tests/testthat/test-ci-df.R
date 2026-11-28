@@ -245,9 +245,26 @@ test_that("an aerial calibration term takes effort's df, so the total keeps its 
   )
 })
 
+test_that("a calibration term left over when effort is exact skips cells with no df", {
+  # Effort known exactly in both strata (SE 0) and a calibration term of 4
+  # left on the effort side. The second stratum is a known-zero cell with no
+  # rate row, so no df: handing it half the term would make the total's df
+  # unknown. It goes to the stratum whose df is known. Satterthwaite by hand:
+  # 5^2 / (1^2 / 10 + 4^2 / 8).
+  expect_equal(
+    product_total_df(5, c(1, 0), c(10, NA), c(0, 0), c(8, NA)),
+    25 / (1 / 10 + 16 / 8)
+  )
+  # No stratum with a known effort df: the share has nowhere to go.
+  expect_identical(product_total_df(5, 1, 10, 0, NA_real_), NA_real_)
+  # An unknown variance (a section's SE NA) gives an unknown df, not an error.
+  expect_identical(product_total_df(NA_real_, 1, 10, 1, 8), NA_real_)
+})
+
 # --- sections ---------------------------------------------------------------
 
 test_that("sectioned effort and totals record each section's df and the lake row's", {
+  withr::local_seed(705)
   d <- quiet(make_sectioned_species_design())
   e <- quiet(estimate_effort(d))
   expect_interval_uses_ci_df(e)
@@ -256,12 +273,36 @@ test_that("sectioned effort and totals record each section's df and the lake row
   sec <- tot$estimates$section != ".lake_total"
   lake <- !sec
   expect_true(any(lake))
-  # The lake row: Satterthwaite over the sections (GH #705). A section's
-  # v^2 / df is the sum of its own terms' v^2 / df, so this is Satterthwaite
-  # over every term; the cross-section covariance is spread in proportion.
-  v <- tot$estimates$se[sec]^2
-  v <- v * tot$estimates$se[lake]^2 / sum(v)
-  expect_equal(tot$ci_df[lake], sum(v)^2 / sum(v^2 / tot$ci_df[sec]), tolerance = 1e-8)
+  # The lake row: Satterthwaite over every section's stratum terms (GH #705).
+  # Each section's pieces come from that section's data as an unsectioned
+  # design, so the formula is written independently of the sectioned code.
+  # The sections share count days, so the lake variance carries a
+  # cross-section effort covariance: that is effort-side and must take
+  # effort's df, not be spread over the rate terms too (Codex, #705 part 2).
+  cal <- d$calendar[c("date", "day_type")]
+  rate_v <- rate_df <- eff_v <- eff_df <- numeric(0)
+  for (s in setdiff(tot$estimates$section, ".lake_total")) {
+    ds <- quiet(add_counts(
+      creel_design(cal, date = date, strata = day_type),
+      d$counts[d$counts$section == s, c("date", "day_type", "effort_hours")]
+    ))
+    ds <- quiet(add_interviews(ds, d$interviews[d$interviews$section == s, ],
+      catch = catch_total, effort = hours_fished, harvest = catch_kept,
+      n_anglers = n_anglers, trip_status = trip_status, trip_duration = trip_duration
+    ))
+    # The section's row is this design's total.
+    expect_equal(quiet(estimate_total_catch(ds))$estimates$estimate, tot$estimates$estimate[tot$estimates$section == s])
+    e <- quiet(estimate_effort(ds, by = day_type))
+    r <- quiet(cpue_for_stratum_product(ds, "day_type", "taylor", 0.95)) # no per-group floor
+    m <- match(e$estimates$day_type, r$estimates$day_type)
+    rate_v <- c(rate_v, e$estimates$estimate^2 * r$estimates$se[m]^2)
+    rate_df <- c(rate_df, r$ci_df[m])
+    eff_v <- c(eff_v, r$estimates$estimate[m]^2 * e$estimates$se^2)
+    eff_df <- c(eff_df, e$ci_df)
+  }
+  lake_var <- tot$estimates$se[lake]^2
+  eff_v <- eff_v * (lake_var - sum(rate_v)) / sum(eff_v)
+  expect_equal(tot$ci_df[lake], lake_var^2 / (sum(rate_v^2 / rate_df) + sum(eff_v^2 / eff_df)), tolerance = 1e-8)
   expect_lt(tot$ci_df[lake], sum(tot$ci_df[sec])) # not the old sum of dfs
   r <- quiet(estimate_catch_rate(d))
   expect_interval_uses_ci_df(r)
