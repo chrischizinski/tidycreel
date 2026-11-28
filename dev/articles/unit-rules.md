@@ -255,7 +255,7 @@ estimate_total_catch(with_party)
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     736.  219.     306.    1167.   222
+#> 1     736.  219.     297.    1175.   222
 ```
 
 With the rate per party-hour, the product warns and has no unit:
@@ -279,7 +279,7 @@ total_party
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1    1272.  377.     529.    2015.   222
+#> 1    1272.  377.     516.    2027.   222
 total_party$unit
 #> [1] NA
 ```

@@ -38,10 +38,30 @@
   and the survey’s (Cochran 1977, eq. 5.16). A group sampled on no more
   days than it has strata has 0 df: its bounds are `NA` and a
   `creel_warning_zero_df_interval` names it. `x$ci_df` records each
-  row’s df. Product totals, angler trips, mark-recapture and
-  exploitation are still to move
+  row’s df. Angler trips, mark-recapture and exploitation are still to
+  move
   ([\#705](https://github.com/chrischizinski/tidycreel/issues/705)); see
   [`?creel_confidence_intervals`](https://chrischizinski.com/tidycreel/dev/reference/creel_confidence_intervals.md).
+
+- Catch, harvest and release totals
+  ([`estimate_total_catch()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_total_catch.md),
+  [`estimate_total_harvest()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_total_harvest.md),
+  [`estimate_total_release()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_total_release.md):
+  ungrouped, `by`, species, sections and `rate_groups`) now take
+  Satterthwaite’s df over each stratum’s rate and effort terms (Cochran
+  1977, eq. 5.16), instead of interviews minus strata
+  ([\#705](https://github.com/chrischizinski/tidycreel/issues/705)). The
+  old count treated interviews as independent, but they are clustered on
+  days, so it overstated the df, most for a group seen on few days. On
+  the season example the weekend total’s df falls from 69 to 10.7 and
+  its 95% interval is 11% wider; the season total’s is 2% wider.
+  Goodman’s cross-term, the party-size covariance and an aerial
+  calibration take effort’s df, as effort’s own interval does. Rate
+  groups sharing interview days are one rate term on their pooled
+  interviews’ df; one group per stratum gives the standard total’s df. A
+  sectioned lake row takes Satterthwaite’s df over its sections, not
+  their sum. A total known to be zero records `ci_df = Inf`. Estimates
+  and standard errors are unchanged.
 
 - [`estimate_angler_trips()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_angler_trips.md)
   on a design with more than one stratum now needs effort grouped by

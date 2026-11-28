@@ -111,7 +111,7 @@ access_catch
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     736.  219.     306.    1167.   222
+#> 1     736.  219.     297.    1175.   222
 ```
 
 `interview_type` is left at `"access"`. The catch rate is a ratio of
@@ -231,7 +231,7 @@ roving_catch
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     773.  198.     383.    1163.   183
+#> 1     773.  198.     369.    1177.   183
 estimate_total_harvest(roving, target = "period_total")
 #> 
 #> ── Creel Survey Estimates ──────────────────────────────────────────────────────
@@ -244,7 +244,7 @@ estimate_total_harvest(roving, target = "period_total")
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     242.  79.5     85.1     399.   183
+#> 1     242.  79.5     78.9     405.   183
 ```
 
 The totals multiply the same season effort by the roving rates: about

@@ -308,7 +308,7 @@ is weighted by that stratum’s effort:</p>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 1 × 5</span></span></span>
 <span><span class="co">#&gt;   estimate    se ci_lower ci_upper     n</span></span>
 <span><span class="co">#&gt;      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>     736.  219.     306.    <span style="text-decoration: underline;">1</span>167.   222</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>     736.  219.     297.    <span style="text-decoration: underline;">1</span>175.   222</span></span>
 <span><span class="va">total</span><span class="op">$</span><span class="va">unit</span></span>
 <span><span class="co">#&gt; [1] "fish"</span></span></code></pre></div>
 <p>The variance of each stratum’s product is Goodman’s unbiased
@@ -378,9 +378,8 @@ Goodman variance</td>
 on their own designs; a grouped row takes its own days’ df, as
 <code>degf(subset(...))</code>; a rate pooled across strata takes
 Satterthwaite’s df over its interview and per-stratum effort terms;
-total catch: a
-<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>t</mi><annotation encoding="application/x-tex">t</annotation></semantics></math>
-on interviews less strata, for now (#705)</td>
+total catch: Satterthwaite’s df over each stratum’s rate and effort
+terms (Cochran 1977, eq. 5.16)</td>
 <td>
 <code>ci_lower</code>, <code>ci_upper</code>; the df in
 <code>x$ci_df</code>

@@ -231,11 +231,11 @@ monthly_catch
 #> # A tibble: 5 × 6
 #>   month     estimate    se ci_lower ci_upper     n
 #>   <fct>        <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1 August      11982. 1622.    8724.   15239.    52
-#> 2 July         7763.  857.    6039.    9488.    48
-#> 3 June         8407. 1380.    5641.   11173.    56
-#> 4 May          8340. 1351.    5605.   11075.    40
-#> 5 September    5875.  747.    4371.    7379.    48
+#> 1 August      11982. 1622.    7372.   16591.    52
+#> 2 July         7763.  857.    5972.    9555.    48
+#> 3 June         8407. 1380.    5163.   11651.    56
+#> 4 May          8340. 1351.    5466.   11213.    40
+#> 5 September    5875.  747.    4303.    7447.    48
 estimate_total_catch(design, target = "period_total")
 #> 
 #> ── Creel Survey Estimates ──────────────────────────────────────────────────────
@@ -248,7 +248,7 @@ estimate_total_catch(design, target = "period_total")
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1   42367. 2766.   36918.   47817.   244
+#> 1   42367. 2766.   36641.   48093.   244
 ```
 
 Each month’s catch is that month’s effort times its catch rate, stratum

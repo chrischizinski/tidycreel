@@ -416,9 +416,9 @@ estimate_total_catch(design, by = species)
 #> # A tibble: 3 × 6
 #>   species estimate    se ci_lower ci_upper     n
 #>   <chr>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1 bass        197.  48.1     94.5     300.    17
-#> 2 panfish     139.  49.7     33.5     245.    17
-#> 3 walleye     493. 127.     223.      763.    17
+#> 1 bass        197.  48.1     89.6     304.    17
+#> 2 panfish     139.  49.7     29.1     250.    17
+#> 3 walleye     493. 127.     125.      862.    17
 ```
 
 ### Total Harvest by Species
@@ -437,9 +437,9 @@ estimate_total_harvest(design, by = species)
 #> # A tibble: 3 × 6
 #>   species estimate    se ci_lower ci_upper     n
 #>   <chr>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1 bass        98.0  25.2     44.3     152.    17
-#> 2 panfish     78.4  27.3     20.1     137.    17
-#> 3 walleye    336.   73.9    179.      494.    17
+#> 1 bass        98.0  25.2     42.9     153.    17
+#> 2 panfish     78.4  27.3     16.8     140.    17
+#> 3 walleye    336.   73.9    131.      542.    17
 ```
 
 ### Release Rate and Total Releases by Species
@@ -459,9 +459,9 @@ estimate_total_release(design, by = species)
 #> # A tibble: 3 × 6
 #>   species estimate    se ci_lower ci_upper     n
 #>   <chr>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1 bass        99.0  28.3     38.8     159.    17
-#> 2 panfish     61.1  23.8     10.3     112.    17
-#> 3 walleye    157.   63.9     21.1     293.    17
+#> 1 bass        99.0  28.3    29.2      169.    17
+#> 2 panfish     61.1  23.8     8.71     114.    17
+#> 3 walleye    157.   63.9     0        354.    17
 ```
 
 For grouped estimates combining calendar strata with species, use

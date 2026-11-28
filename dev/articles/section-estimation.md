@@ -239,10 +239,10 @@ print(catch_est$estimates)
 #> # A tibble: 4 × 9
 #>   section     estimate    se ci_lower ci_upper     n prop_of_lake_total
 #>   <chr>          <dbl> <dbl>    <dbl>    <dbl> <int>              <dbl>
-#> 1 North           439.  33.0     361.     517.     9              0.226
-#> 2 Central        1100.  51.1     979.    1221.     9              0.566
-#> 3 South           406.  39.3     313.     499.     9              0.209
-#> 4 .lake_total    1945. 112.     1712.    2178.     3              1    
+#> 1 North           439.  33.0     367.     512.     9              0.226
+#> 2 Central        1100.  51.1     981.    1219.     9              0.566
+#> 3 South           406.  39.3     312.     499.     9              0.209
+#> 4 .lake_total    1945. 112.     1709.    2180.     3              1    
 #> # ℹ 2 more variables: se_prop_of_lake_total <dbl>, data_available <lgl>
 ```
 
@@ -270,10 +270,10 @@ print(harvest_est$estimates)
 #> # A tibble: 4 × 9
 #>   section     estimate    se ci_lower ci_upper     n prop_of_lake_total
 #>   <chr>          <dbl> <dbl>    <dbl>    <dbl> <int>              <dbl>
-#> 1 North           253.  24.8     194.     312.     9              0.202
-#> 2 Central         719.  39.4     626.     813.     9              0.574
+#> 1 North           253.  24.8     195.     310.     9              0.202
+#> 2 Central         719.  39.4     633.     805.     9              0.574
 #> 3 South           281.  27.4     217.     346.     9              0.224
-#> 4 .lake_total    1253.  77.0    1093.    1414.     3              1    
+#> 4 .lake_total    1253.  77.0    1093.    1413.     3              1    
 #> # ℹ 2 more variables: se_prop_of_lake_total <dbl>, data_available <lgl>
 ```
 

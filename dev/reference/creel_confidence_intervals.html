@@ -144,6 +144,17 @@ variance of its effort weights, so it takes Satterthwaite's df over the
 interview and effort terms.</p></li>
 <li><p>bus-route catch, harvest and release totals, which are direct
 Horvitz-Thompson totals on the bus-route design.</p></li>
+<li><p>effort x rate catch, harvest and release totals. Per stratum, a total
+<code>sum_h E_h R_h</code> has a rate term <code>E_h^2 Var(R_h)</code> on the rate's df and an
+effort term <code>R_h^2 Var(E_h)</code> on the effort's df, and takes Satterthwaite's
+df over them. The rest of its variance – Goodman's cross-term, the
+party-size covariance across strata, an aerial visibility or angler-ratio
+calibration – is on the effort side and takes effort's df, as effort's
+own interval treats those terms: their own df is never recorded. A total
+with <code>rate_groups</code> makes rate groups that share interview days one rate
+term, on the df of their interviews pooled; with one group per stratum it
+gives the standard total's df. A sectioned lake row takes Satterthwaite's
+df over its sections, which is the same as over every section's terms.</p></li>
 </ul><p>A grouped row is a domain and counts only its own sampled days and strata:
 a row for weekdays takes the weekdays' df, as
 <code>survey::degf(subset(design, ...))</code> reports, not the whole design's. A
@@ -156,11 +167,10 @@ its Satterthwaite df runs over every stratum's term.</p>
 two, say – has 0 df and no t distribution to read. Its estimate and SE are
 reported, its bounds are <code>NA</code> and <code>x$ci_df</code> is <code>NA</code>, and a
 <code>creel_warning_zero_df_interval</code> names it.</p>
-<p>Not yet (GH #705): the effort x rate product totals still use total
-interviews minus strata (per group, the group's interviews minus its strata;
-a sectioned lake row, the sum of its sections'), angler trips the interview
-design's df, and mark-recapture and exploitation their own occasion- and
-stratum-count rules.</p>
+<p>A product total whose variance is known to be 0 (no catch anywhere) needs
+no small-sample correction: its <code>x$ci_df</code> is <code>Inf</code>, not <code>NA</code>.</p>
+<p>Not yet (GH #705): angler trips use the interview design's df, and
+mark-recapture and exploitation their own occasion- and stratum-count rules.</p>
 <p>Six estimators use <code><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">stats::qnorm()</a></code> instead — <code><a href="est_biomass.html">est_biomass()</a></code>,
 <code><a href="est_mean_length.html">est_mean_length()</a></code>, <code><a href="est_compliance.html">est_compliance()</a></code>, <code><a href="est_mean_age.html">est_mean_age()</a></code>, and since #310
 <code><a href="est_length_distribution.html">est_length_distribution()</a></code> and <code><a href="est_age_distribution.html">est_age_distribution()</a></code> themselves. This is

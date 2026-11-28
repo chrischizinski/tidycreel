@@ -498,9 +498,9 @@ precision, and the standard errors reflect them.</p>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 3 × 6</span></span></span>
 <span><span class="co">#&gt;   species estimate    se ci_lower ci_upper     n</span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> bass        197.  48.1     94.5     300.    17</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> panfish     139.  49.7     33.5     245.    17</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> walleye     493. 127.     223.      763.    17</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> bass        197.  48.1     89.6     304.    17</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> panfish     139.  49.7     29.1     250.    17</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> walleye     493. 127.     125.      862.    17</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="total-harvest-by-species">Total Harvest by Species<a class="anchor" aria-label="anchor" href="#total-harvest-by-species"></a>
@@ -518,9 +518,9 @@ precision, and the standard errors reflect them.</p>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 3 × 6</span></span></span>
 <span><span class="co">#&gt;   species estimate    se ci_lower ci_upper     n</span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> bass        98.0  25.2     44.3     152.    17</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> panfish     78.4  27.3     20.1     137.    17</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> walleye    336.   73.9    179.      494.    17</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> bass        98.0  25.2     42.9     153.    17</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> panfish     78.4  27.3     16.8     140.    17</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> walleye    336.   73.9    131.      542.    17</span></span></code></pre></div>
 </div>
 <div class="section level3">
 <h3 id="release-rate-and-total-releases-by-species">Release Rate and Total Releases by Species<a class="anchor" aria-label="anchor" href="#release-rate-and-total-releases-by-species"></a>
@@ -539,9 +539,9 @@ precision, and the standard errors reflect them.</p>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 3 × 6</span></span></span>
 <span><span class="co">#&gt;   species estimate    se ci_lower ci_upper     n</span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> bass        99.0  28.3     38.8     159.    17</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> panfish     61.1  23.8     10.3     112.    17</span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> walleye    157.   63.9     21.1     293.    17</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span> bass        99.0  28.3    29.2      169.    17</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span> panfish     61.1  23.8     8.71     114.    17</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span> walleye    157.   63.9     0        354.    17</span></span></code></pre></div>
 <p>For grouped estimates combining calendar strata with species, use
 <code>by = c(day_type, species)</code>. See
 <code><a href="../articles/interview-estimation.html">vignette("interview-estimation")</a></code> for the complete

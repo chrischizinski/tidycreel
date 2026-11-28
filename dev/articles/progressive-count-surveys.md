@@ -315,7 +315,7 @@ total_catch$estimates
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1    5209.  334.    4547.    5872.   120
+#> 1    5209.  334.    4518.    5901.   120
 ```
 
 [`estimate_total_catch()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_total_catch.md)
@@ -341,7 +341,7 @@ total_harvest$estimates
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1    1370.  187.     999.    1741.   120
+#> 1    1370.  187.     962.    1778.   120
 ```
 
 ## Pope et al. Worked Example

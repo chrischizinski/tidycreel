@@ -218,7 +218,7 @@ print(total_catch_est)
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     830.  106.     604.    1056.    17
+#> 1     830.  106.     541.    1119.    17
 ```
 
 The total is built stratum by stratum: each day type’s effort times that
@@ -285,7 +285,7 @@ print(total_harvest_est)
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     513.  60.3     384.     641.    17
+#> 1     513.  60.3     351.     675.    17
 ```
 
 Harvest estimation uses the same ratio-of-means approach as CPUE, but
@@ -541,7 +541,7 @@ print(total_catch)
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     830.  106.     604.    1056.    17
+#> 1     830.  106.     541.    1119.    17
 print(total_harvest)
 #> 
 #> ── Creel Survey Estimates ──────────────────────────────────────────────────────
@@ -553,7 +553,7 @@ print(total_harvest)
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     513.  60.3     384.     641.    17
+#> 1     513.  60.3     351.     675.    17
 ```
 
 The same warnings appear here as in the sections above, for the same

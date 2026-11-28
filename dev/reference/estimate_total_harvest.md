@@ -428,7 +428,7 @@ print(total_harvest)
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     513.  60.3     384.     641.    17
+#> 1     513.  60.3     351.     675.    17
 
 # Compare components
 effort_est <- estimate_effort(design)

@@ -302,7 +302,7 @@ estimate_total_catch(design, target = "period_total")
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     736.  219.     306.    1167.   222
+#> 1     736.  219.     297.    1175.   222
 estimate_total_harvest(design, target = "period_total")
 #> 
 #> ── Creel Survey Estimates ──────────────────────────────────────────────────────
@@ -315,7 +315,7 @@ estimate_total_harvest(design, target = "period_total")
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     243.  83.7     78.0     408.   222
+#> 1     243.  83.7     74.7     411.   222
 ```
 
 A total is effort times rate, with the uncertainty of both carried into
@@ -341,8 +341,8 @@ estimate_total_catch(design, by = day_type, target = "period_total")
 #> # A tibble: 2 × 6
 #>   day_type estimate    se ci_lower ci_upper     n
 #>   <chr>       <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1 weekday      542.  176.     194.     891.   152
-#> 2 weekend      194.  129.       0      452.    70
+#> 1 weekday      542.  176.     188.     897.   152
+#> 2 weekend      194.  129.       0      479.    70
 ```
 
 Released fish come from species-level catch records, attached with
@@ -365,8 +365,8 @@ catch_tbl
 #> # A tibble: 2 × 12
 #>   day_type estimate    se ci_lower ci_upper     n method              estimator 
 #>   <chr>       <dbl> <dbl>    <dbl>    <dbl> <int> <chr>               <chr>     
-#> 1 weekday      542.  176.     194.     891.   152 product-total-catch ratio-of-…
-#> 2 weekend      194.  129.       0      452.    70 product-total-catch ratio-of-…
+#> 1 weekday      542.  176.     188.     897.   152 product-total-catch ratio-of-…
+#> 2 weekend      194.  129.       0      479.    70 product-total-catch ratio-of-…
 #> # ℹ 4 more variables: variance_method <chr>, conf_level <dbl>,
 #> #   effort_target <chr>, unit <chr>
 

@@ -183,7 +183,7 @@ total
 #> # A tibble: 1 × 5
 #>   estimate    se ci_lower ci_upper     n
 #>      <dbl> <dbl>    <dbl>    <dbl> <int>
-#> 1     736.  219.     306.    1167.   222
+#> 1     736.  219.     297.    1175.   222
 
 E <- effort$estimates
 R <- rate$estimates
