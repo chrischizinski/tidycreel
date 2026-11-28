@@ -132,36 +132,139 @@ test_that("rates use t on the interview design's df, or Satterthwaite when poole
   }
 })
 
-test_that("an ungrouped total records interviews minus strata, the df its t used", {
+# Satterthwaite's df for a product total, written from the definition
+# (Cochran 1977, eq. 5.16) rather than read back from the estimator: per
+# stratum, a rate term E_h^2 Var(R_h) on the rate's df and an effort term
+# R_h^2 Var(E_h) on the effort's df. Whatever else the reported variance holds
+# (Goodman's cross-term, calibration) is on the effort side (decision on #705,
+# 2026-11-28), so the effort terms are scaled to fill it.
+hand_product_df <- function(total_var, E, vE, dfE, R, vR, dfR) {
+  rate_terms <- E^2 * vR
+  effort_terms <- R^2 * vE
+  effort_terms <- effort_terms * (total_var - sum(rate_terms)) / sum(effort_terms)
+  total_var^2 / (sum(rate_terms^2 / dfR) + sum(effort_terms^2 / dfE))
+}
+
+test_that("an ungrouped total takes Satterthwaite df over its strata's effort and rate terms (GH #705)", {
   d <- ms_design()
   tot <- quiet(estimate_total_catch(d))
   expect_interval_uses_ci_df(tot)
-  # The rule is sum(n) - H over the stratum rate cells (#705 item 3): pinned
-  # here so a change to it is a deliberate one.
-  rates <- quiet(estimate_catch_rate(d, by = day_type))
-  expect_identical(tot$ci_df, as.numeric(max(1L, sum(rates$estimates$n) - nrow(rates$estimates))))
+  e <- quiet(estimate_effort(d, by = day_type))
+  r <- quiet(estimate_catch_rate(d, by = day_type))
+  m <- match(e$estimates$day_type, r$estimates$day_type)
+  expected <- hand_product_df(
+    tot$estimates$se^2,
+    e$estimates$estimate, e$estimates$se^2, e$ci_df,
+    r$estimates$estimate[m], r$estimates$se[m]^2, r$ci_df[m]
+  )
+  expect_equal(tot$ci_df, expected, tolerance = 1e-8)
+  # Between the smallest part's df and their sum, as Satterthwaite's must be;
+  # not the old interviews-minus-strata count, which is far larger here.
+  expect_gte(tot$ci_df, min(e$ci_df, r$ci_df))
+  expect_lte(tot$ci_df, sum(e$ci_df, r$ci_df))
+  expect_false(isTRUE(all.equal(tot$ci_df, sum(r$estimates$n) - nrow(r$estimates))))
 })
 
-test_that("grouped and species totals carry each row's own df, row-aligned", {
+test_that("grouped and species totals carry each row's own Satterthwaite df, row-aligned", {
   d <- ms_design()
   g <- quiet(estimate_total_catch(d, by = day_type))
   expect_interval_uses_ci_df(g)
-  # Per group: that group's interviews less its strata (#705 item 4).
-  expect_identical(g$ci_df, as.numeric(g$estimates$n - 1L))
+  # Each group is one stratum here: two terms, the stratum's effort and rate.
+  e <- quiet(estimate_effort(d, by = day_type))
+  r <- quiet(estimate_catch_rate(d, by = day_type))
+  for (k in seq_len(nrow(g$estimates))) {
+    ie <- match(g$estimates$day_type[[k]], e$estimates$day_type)
+    ir <- match(g$estimates$day_type[[k]], r$estimates$day_type)
+    expect_equal(
+      g$ci_df[[k]],
+      hand_product_df(
+        g$estimates$se[[k]]^2,
+        e$estimates$estimate[[ie]], e$estimates$se[[ie]]^2, e$ci_df[[ie]],
+        r$estimates$estimate[[ir]], r$estimates$se[[ir]]^2, r$ci_df[[ir]]
+      ),
+      tolerance = 1e-8
+    )
+  }
   sp <- quiet(estimate_total_catch(d, by = c(species, day_type)))
   expect_interval_uses_ci_df(sp)
-  expect_identical(sp$ci_df, as.numeric(sp$estimates$n - 1L))
+  expect_true(all(sp$ci_df >= min(e$ci_df) - 1e-8 & sp$ci_df <= max(e$ci_df) + max(r$ci_df) + 1e-8))
   expect_interval_uses_ci_df(quiet(estimate_total_harvest(d)))
-  # The fixture records no releases, so the release total is a known zero with
-  # SE 0 and no interval to check; the df is still recorded.
+  # The fixture records no releases, so the release total is a known zero:
+  # variance known to be 0 needs no small-sample correction, df Inf -- never
+  # NA, which would say the df is unknown.
   rel <- quiet(estimate_total_release(d))
   expect_length(rel$ci_df, nrow(rel$estimates))
-  expect_true(all(is.finite(rel$ci_df)))
+  expect_true(all(rel$estimates$se == 0))
+  expect_true(all(rel$ci_df == Inf))
+})
+
+test_that("an aerial calibration term takes effort's df, so the total keeps its interval (GH #705)", {
+  # The visibility and angler-ratio SEs are user-supplied with no sample size.
+  # Decision on #705 (2026-11-28): they sit on the effort side and take its df,
+  # as effort's own interval treats them -- not NA, which would leave every
+  # calibrated total without an interval while its effort had one.
+  cal <- data.frame(
+    date = as.Date("2024-06-01") + 0:13,
+    day_type = rep(c("weekday", "weekday", "weekday", "weekday", "weekday", "weekend", "weekend"), 2)
+  )
+  sampled <- cal[c(1, 2, 3, 4, 6, 7, 8, 9, 10, 13, 14), ]
+  withr::local_seed(705)
+  iv <- data.frame(
+    date = rep(sampled$date, each = 4), day_type = rep(sampled$day_type, each = 4),
+    hours_fished = stats::runif(44, 1, 5), trip_status = "complete"
+  )
+  iv$catch_total <- stats::rpois(44, 0.6 * iv$hours_fished)
+  aerial <- function(v_se, a_se) {
+    d <- creel_design(
+      cal,
+      date = date, strata = day_type, survey_type = "aerial",
+      visibility_correction = 0.9, visibility_se = v_se,
+      angler_ratio = 1, angler_ratio_se = a_se, h_open = 14
+    )
+    d <- quiet(add_counts(d, data.frame(sampled, n_anglers = c(22, 18, 30, 25, 45, 38, 19, 24, 27, 51, 40))))
+    quiet(add_interviews(d, iv, catch = catch_total, effort = hours_fished, trip_status = trip_status))
+  }
+  d <- aerial(0.05, 0.03)
+  tot <- quiet(estimate_total_catch(d))
+  expect_true(is.finite(tot$ci_df) && tot$ci_df > 0)
+  expect_interval_uses_ci_df(tot)
+  # The calibration is shared by the strata and enters the total once; the
+  # effort side is split by the strata's sampling variance alone, which is the
+  # effort SE of the same design with the calibration declared exact.
+  e <- quiet(estimate_effort(aerial(0, 0), by = day_type))
+  r <- quiet(estimate_catch_rate(d, by = day_type))
+  m <- match(e$estimates$day_type, r$estimates$day_type)
+  expect_equal(
+    tot$ci_df,
+    hand_product_df(
+      tot$estimates$se^2,
+      e$estimates$estimate, e$estimates$se^2, e$ci_df,
+      r$estimates$estimate[m], r$estimates$se[m]^2, r$ci_df[m]
+    ),
+    tolerance = 1e-8
+  )
+})
+
+test_that("a calibration term left over when effort is exact skips cells with no df", {
+  # Effort known exactly in both strata (SE 0) and a calibration term of 4
+  # left on the effort side. The second stratum is a known-zero cell with no
+  # rate row, so no df: handing it half the term would make the total's df
+  # unknown. It goes to the stratum whose df is known. Satterthwaite by hand:
+  # 5^2 / (1^2 / 10 + 4^2 / 8).
+  expect_equal(
+    product_total_df(5, c(1, 0), c(10, NA), c(0, 0), c(8, NA)),
+    25 / (1 / 10 + 16 / 8)
+  )
+  # No stratum with a known effort df: the share has nowhere to go.
+  expect_identical(product_total_df(5, 1, 10, 0, NA_real_), NA_real_)
+  # An unknown variance (a section's SE NA) gives an unknown df, not an error.
+  expect_identical(product_total_df(NA_real_, 1, 10, 1, 8), NA_real_)
 })
 
 # --- sections ---------------------------------------------------------------
 
 test_that("sectioned effort and totals record each section's df and the lake row's", {
+  withr::local_seed(705)
   d <- quiet(make_sectioned_species_design())
   e <- quiet(estimate_effort(d))
   expect_interval_uses_ci_df(e)
@@ -170,8 +273,37 @@ test_that("sectioned effort and totals record each section's df and the lake row
   sec <- tot$estimates$section != ".lake_total"
   lake <- !sec
   expect_true(any(lake))
-  # The lake row's t uses the sum of the sections' own df (GH #409).
-  expect_equal(tot$ci_df[lake], max(1, sum(tot$ci_df[sec])))
+  # The lake row: Satterthwaite over every section's stratum terms (GH #705).
+  # Each section's pieces come from that section's data as an unsectioned
+  # design, so the formula is written independently of the sectioned code.
+  # The sections share count days, so the lake variance carries a
+  # cross-section effort covariance: that is effort-side and must take
+  # effort's df, not be spread over the rate terms too (Codex, #705 part 2).
+  cal <- d$calendar[c("date", "day_type")]
+  rate_v <- rate_df <- eff_v <- eff_df <- numeric(0)
+  for (s in setdiff(tot$estimates$section, ".lake_total")) {
+    ds <- quiet(add_counts(
+      creel_design(cal, date = date, strata = day_type),
+      d$counts[d$counts$section == s, c("date", "day_type", "effort_hours")]
+    ))
+    ds <- quiet(add_interviews(ds, d$interviews[d$interviews$section == s, ],
+      catch = catch_total, effort = hours_fished, harvest = catch_kept,
+      n_anglers = n_anglers, trip_status = trip_status, trip_duration = trip_duration
+    ))
+    # The section's row is this design's total.
+    expect_equal(quiet(estimate_total_catch(ds))$estimates$estimate, tot$estimates$estimate[tot$estimates$section == s])
+    e <- quiet(estimate_effort(ds, by = day_type))
+    r <- quiet(cpue_for_stratum_product(ds, "day_type", "taylor", 0.95)) # no per-group floor
+    m <- match(e$estimates$day_type, r$estimates$day_type)
+    rate_v <- c(rate_v, e$estimates$estimate^2 * r$estimates$se[m]^2)
+    rate_df <- c(rate_df, r$ci_df[m])
+    eff_v <- c(eff_v, r$estimates$estimate[m]^2 * e$estimates$se^2)
+    eff_df <- c(eff_df, e$ci_df)
+  }
+  lake_var <- tot$estimates$se[lake]^2
+  eff_v <- eff_v * (lake_var - sum(rate_v)) / sum(eff_v)
+  expect_equal(tot$ci_df[lake], lake_var^2 / (sum(rate_v^2 / rate_df) + sum(eff_v^2 / eff_df)), tolerance = 1e-8)
+  expect_lt(tot$ci_df[lake], sum(tot$ci_df[sec])) # not the old sum of dfs
   r <- quiet(estimate_catch_rate(d))
   expect_interval_uses_ci_df(r)
 })

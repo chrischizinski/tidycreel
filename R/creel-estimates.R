@@ -4194,7 +4194,21 @@ mor_svy_estimate <- function(svy_design, ratio_col, weighted) {
 #' @keywords internal
 #' @noRd
 design_t_ci <- function(estimate, se, conf_level, df, labels = NULL, warn = TRUE) {
-  df <- rep_len(df, length(estimate))
+  crit <- design_t_crit(se, conf_level, rep_len(df, length(estimate)), labels, warn)
+  list(lower = estimate - crit * se, upper = estimate + crit * se)
+}
+
+#' The t multiplier `design_t_ci()` uses, for intervals built on another scale
+#'
+#' One per row: `NA` where the df is `NA` or 0, with the same warning. The
+#' product totals need the multiplier alone because their log interval is
+#' not `estimate +/- crit * se` (GH #705).
+#' @inheritParams design_t_ci
+#' @return Numeric vector, one entry per row of `df`.
+#' @keywords internal
+#' @noRd
+design_t_crit <- function(se, conf_level, df, labels = NULL, warn = TRUE) {
+  se <- rep_len(se, length(df))
   usable <- !is.na(df) & df > 0
   crit <- rep(NA_real_, length(df))
   crit[usable] <- stats::qt(1 - (1 - conf_level) / 2, df = df[usable])
@@ -4210,7 +4224,7 @@ design_t_ci <- function(estimate, se, conf_level, df, labels = NULL, warn = TRUE
       class = c("creel_warning_zero_df_interval", "creel_warning")
     )
   }
-  list(lower = estimate - crit * se, upper = estimate + crit * se)
+  crit
 }
 
 #' One label per row from its grouping columns, for messages
@@ -8819,6 +8833,52 @@ set_missing_rate_policy <- function(design, missing_rate) {
   design
 }
 
+#' Satterthwaite df of a product total from its rate and effort terms
+#'
+#' Internal (GH #705). A total `sum_h E_h R_h` has, per stratum, a rate term
+#' `E_h^2 Var(R_h)` on the interviews' df and an effort term `R_h^2 Var(E_h)`
+#' on the counts' df: independent parts, so its df is Satterthwaite's (Cochran
+#' 1977, eq. 5.16). Whatever else the variance holds -- Goodman's cross-term,
+#' the party-size covariance across strata, the aerial calibration -- is on
+#' the effort side and takes effort's df: the effort interval already treats
+#' those terms that way, and their own df is never recorded (decision on
+#' #705, 2026-11-28). The effort terms are rescaled to that side's total.
+#'
+#' @param var_total The total's variance, as reported.
+#' @param var_rate,df_rate Per-stratum rate terms and the rates' df.
+#' @param var_effort,df_effort Per-stratum effort terms and the efforts' df.
+#' @return One df; `NA` when the variance or a contributing df is unknown.
+#' @keywords internal
+#' @noRd
+product_total_df <- function(var_total, var_rate, df_rate, var_effort, df_effort) {
+  if (is.na(var_total)) {
+    return(NA_real_)
+  }
+  effort_side <- var_total - sum(var_rate)
+  if (effort_side < 0) {
+    # Goodman's cross-term outweighed the effort terms: the rate terms carry
+    # the whole variance.
+    var_rate <- var_rate * var_total / sum(var_rate)
+    var_effort[] <- 0
+  } else if (sum(var_effort) > 0) {
+    var_effort <- var_effort * effort_side / sum(var_effort)
+  } else {
+    # Effort known exactly but a calibration term remains: shared evenly
+    # over the strata whose effort df is known. A known-zero cell carries no
+    # df and must not be handed a share of it.
+    known <- !is.na(df_effort)
+    var_effort[] <- 0
+    if (!any(known) && effort_side > 0) {
+      return(NA_real_)
+    }
+    var_effort[known] <- effort_side / sum(known)
+  }
+  as.numeric(satterthwaite_df( # nolint: object_usage_linter
+    matrix(c(var_rate, var_effort), nrow = 1L),
+    matrix(c(df_rate, df_effort), nrow = 1L)
+  ))
+}
+
 #' Stratum-sum product helper for species total estimators
 #'
 #' Merges per-stratum effort and rate estimates, computes delta-method products
@@ -8832,6 +8892,8 @@ set_missing_rate_policy <- function(design, missing_rate) {
 #' @param interview_by_vars Character vector of user grouping columns (subset of stratum_by_vars).
 #' @param conf_level Numeric confidence level.
 #' @param rate_suffix Character suffix for rate columns after merge ("cpue", "hpue", "rpue").
+#' @param effort_ci_df,rate_ci_df The df of each row of `effort_df` and
+#'   `rate_df` (their estimates' `ci_df`), for the total's Satterthwaite df.
 #'
 #' @return data.frame with columns: [interview_by_vars...], estimate, se, ci_lower, ci_upper, n
 #'
@@ -8849,7 +8911,9 @@ compute_stratum_product_sum <- function(
   expansion_se = NULL,
   expansion_structure = NULL,
   expansion_decomposition = NULL,
-  calibration_rel_var = NULL
+  calibration_rel_var = NULL,
+  effort_ci_df = NULL,
+  rate_ci_df = NULL
 ) {
   # A multiplier shared by every stratum (aerial a and v, GH #470): its relative
   # variance enters once per reported total, as estimate^2 * rel_var, after the
@@ -8876,10 +8940,10 @@ compute_stratum_product_sum <- function(
     list(lower = lower, upper = upper)
   }
 
-  # t-distribution df: total interviews minus number of strata (conservative)
-  n_strata_ci <- if (length(stratum_by_vars) == 0L) 1L else max(1L, nrow(rate_df))
-  df_ci <- max(1L, sum(rate_df$n, na.rm = TRUE) - n_strata_ci)
-  z <- stats::qt(1 - (1 - conf_level) / 2, df = df_ci)
+  # Each stratum's effort and rate carry the df of the data behind them, for
+  # product_total_df(); `NULL` (never supplied) is an unknown df (GH #705).
+  effort_df$.ci_df_part <- rep_len(as.numeric(effort_ci_df %||% NA_real_), nrow(effort_df))
+  rate_df$.ci_df_part <- rep_len(as.numeric(rate_ci_df %||% NA_real_), nrow(rate_df))
 
   if (length(stratum_by_vars) == 0L) {
     # No strata, no grouping: simple delta method on single estimates
@@ -8890,7 +8954,12 @@ compute_stratum_product_sum <- function(
     est <- e_est * r_est
     pv <- add_calibration(product_total_variance(e_est, e_se, r_est, r_se, product_variance), est)
     se_val <- sqrt(pv)
-    ci <- .ci(est, se_val, z)
+    terms <- list(
+      var_rate = e_est^2 * r_se^2, df_rate = rate_df$.ci_df_part,
+      var_effort = r_est^2 * e_se^2, df_effort = effort_df$.ci_df_part
+    )
+    df_ci <- product_total_df(pv, terms$var_rate, terms$df_rate, terms$var_effort, terms$df_effort)
+    ci <- .ci(est, se_val, design_t_crit(se_val, conf_level, df_ci))
     out <- data.frame(
       estimate = est,
       se = se_val,
@@ -8902,13 +8971,14 @@ compute_stratum_product_sum <- function(
     # Same transport as the stratified branch below: every path of this helper
     # reports the df its interval used, which the caller records (GH #585).
     attr(out, "ci_df") <- rep_len(as.numeric(df_ci), nrow(out))
+    attr(out, "df_terms") <- terms
     return(out)
   }
 
   # A known-zero effort cell with no rate row is a zero product, not a missing
   # one (the check lets it through). Carry it as a zero rate so it stays in the
-  # sum and a grouped row reads 0 rather than vanishing. The degrees of freedom
-  # above were taken from the real rate table and are unaffected.
+  # sum and a grouped row reads 0 rather than vanishing. Its terms are zero, so
+  # its unknown df adds nothing to the total's df.
   zero_cells <- effort_df[known_zero_effort(effort_df), stratum_by_vars, drop = FALSE]
   if (nrow(zero_cells) > 0L) {
     zero_cells <- dplyr::anti_join(unique(zero_cells), rate_df[stratum_by_vars], by = stratum_by_vars)
@@ -8934,6 +9004,8 @@ compute_stratum_product_sum <- function(
   se_e <- "se_effort"
   se_r <- paste0("se_", rate_suffix)
   n_r <- paste0("n_", rate_suffix)
+  df_e <- ".ci_df_part_effort"
+  df_r <- paste0(".ci_df_part_", rate_suffix)
 
   # Per-stratum delta-method products and variances
   merged$.est_sh <- merged[[e_col]] * merged[[r_col]]
@@ -8945,6 +9017,9 @@ compute_stratum_product_sum <- function(
     product_variance
   )
   merged$.n_sh <- merged[[n_r]]
+  # The total's two kinds of term, per stratum, for its df (GH #705).
+  merged$.v_rate <- merged[[e_col]]^2 * merged[[se_r]]^2
+  merged$.v_effort <- merged[[r_col]]^2 * merged[[se_e]]^2
   # Built from the merged rows so the expansion components are addressed by
   # stratum rather than by position; merge() does not preserve effort_df's row
   # order, so a positional match would silently pair strata with each other's
@@ -8977,7 +9052,12 @@ compute_stratum_product_sum <- function(
     pv <- add_calibration(pv, est)
     n <- sum(merged$.n_sh)
     se_val <- sqrt(pv)
-    ci <- .ci(est, se_val, z)
+    terms <- list(
+      var_rate = merged$.v_rate, df_rate = merged[[df_r]],
+      var_effort = merged$.v_effort, df_effort = merged[[df_e]]
+    )
+    df_ci <- product_total_df(pv, terms$var_rate, terms$df_rate, terms$var_effort, terms$df_effort)
+    ci <- .ci(est, se_val, design_t_crit(se_val, conf_level, df_ci))
     out <- data.frame(
       estimate = est,
       se = se_val,
@@ -9003,9 +9083,11 @@ compute_stratum_product_sum <- function(
       decomposition = expansion_decomposition[merged$.expansion_key]
     )
     # The t degrees of freedom the interval used, so a total built from several
-    # of these (the sectioned lake row) can use the matching rule (GH #409), and
+    # of these (the sectioned lake row) can combine them (GH #409, #705), and
     # the caller records it on the estimate (GH #585).
     attr(out, "ci_df") <- rep_len(as.numeric(df_ci), nrow(out))
+    # Its rate and effort terms, for a sectioned lake row's df (GH #705).
+    attr(out, "df_terms") <- terms
     out
   } else {
     # Sum strata within each interview_by_vars group; compute per-group df (#94)
@@ -9032,11 +9114,6 @@ compute_stratum_product_sum <- function(
     agg$.est_sh <- sum_by_key(merged$.est_sh)
     agg$.var_sh <- sum_by_key(merged$.var_sh)
     agg$.n_sh <- sum_by_key(merged$.n_sh)
-    # Strata per group, for the per-group degrees of freedom.
-    agg$.k_strata <- as.integer(table(key_factor))
-    df_per_group <- pmax(1L, as.integer(agg$.n_sh) - as.integer(agg$.k_strata))
-    z_per_group <- stats::qt(1 - (1 - conf_level) / 2, df = df_per_group)
-
     # The same correction applies inside each reported group: a shared estimate
     # runs through the strata being summed here exactly as it does through a
     # whole-design total.
@@ -9055,6 +9132,21 @@ compute_stratum_product_sum <- function(
       numeric(1L)
     )
     agg$.var_sh <- add_calibration(agg$.var_sh, agg$.est_sh)
+    # Each group's df from its own strata's terms (GH #94, #705).
+    df_per_group <- vapply(
+      seq_along(agg_key),
+      function(i) {
+        rows <- merged_key == agg_key[[i]]
+        product_total_df(
+          agg$.var_sh[[i]], merged$.v_rate[rows], merged[[df_r]][rows],
+          merged$.v_effort[rows], merged[[df_e]][rows]
+        )
+      },
+      numeric(1L)
+    )
+    z_per_group <- design_t_crit(
+      sqrt(agg$.var_sh), conf_level, df_per_group, group_labels(agg, interview_by_vars)
+    )
 
     sp_result <- tibble::as_tibble(agg[interview_by_vars])
     sp_result$estimate <- agg$.est_sh
@@ -9105,7 +9197,7 @@ compute_stratum_product_sum <- function(
         attr(sp_result, "se_expansion") <- c(se_exp, rep(NA_real_, nrow(na_rows)))
       }
     }
-    # Per group: each group's interval used its own n_g - k_g (GH #94, #585).
+    # Per group: each group's interval used its own df (GH #94, #585, #705).
     attr(sp_result, "ci_df") <- ci_df_rows
     sp_result
   }

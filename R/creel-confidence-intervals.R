@@ -64,6 +64,17 @@
 #'   interview and effort terms.
 #' - bus-route catch, harvest and release totals, which are direct
 #'   Horvitz-Thompson totals on the bus-route design.
+#' - effort x rate catch, harvest and release totals. Per stratum, a total
+#'   `sum_h E_h R_h` has a rate term `E_h^2 Var(R_h)` on the rate's df and an
+#'   effort term `R_h^2 Var(E_h)` on the effort's df, and takes Satterthwaite's
+#'   df over them. The rest of its variance -- Goodman's cross-term, the
+#'   party-size covariance across strata, an aerial visibility or angler-ratio
+#'   calibration -- is on the effort side and takes effort's df, as effort's
+#'   own interval treats those terms: their own df is never recorded. A total
+#'   with `rate_groups` makes rate groups that share interview days one rate
+#'   term, on the df of their interviews pooled; with one group per stratum it
+#'   gives the standard total's df. A sectioned lake row takes Satterthwaite's
+#'   df over its sections, which is the same as over every section's terms.
 #'
 #' A grouped row is a domain and counts only its own sampled days and strata:
 #' a row for weekdays takes the weekdays' df, as
@@ -79,11 +90,11 @@
 #' reported, its bounds are `NA` and `x$ci_df` is `NA`, and a
 #' `creel_warning_zero_df_interval` names it.
 #'
-#' Not yet (GH #705): the effort x rate product totals still use total
-#' interviews minus strata (per group, the group's interviews minus its strata;
-#' a sectioned lake row, the sum of its sections'), angler trips the interview
-#' design's df, and mark-recapture and exploitation their own occasion- and
-#' stratum-count rules.
+#' A product total whose variance is known to be 0 (no catch anywhere) needs
+#' no small-sample correction: its `x$ci_df` is `Inf`, not `NA`.
+#'
+#' Not yet (GH #705): angler trips use the interview design's df, and
+#' mark-recapture and exploitation their own occasion- and stratum-count rules.
 #'
 #' Six estimators use `stats::qnorm()` instead — `est_biomass()`,
 #' `est_mean_length()`, `est_compliance()`, `est_mean_age()`, and since #310

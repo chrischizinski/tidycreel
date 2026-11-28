@@ -702,7 +702,9 @@ estimate_total_release_ungrouped <- function(
     expansion_se = named_expansion_se(effort_result, strata_cols), # nolint: object_usage_linter
     expansion_structure = expansion_group_structure(design), # nolint: object_usage_linter
     expansion_decomposition = named_expansion_decomposition(effort_result, strata_cols), # nolint: object_usage_linter
-    calibration_rel_var = effort_result$aerial_calibration_rel_var
+    calibration_rel_var = effort_result$aerial_calibration_rel_var,
+    effort_ci_df = effort_result$ci_df,
+    rate_ci_df = rpue_result$ci_df
   )
 
   result <- new_creel_estimates( # nolint: object_usage_linter
@@ -728,6 +730,8 @@ estimate_total_release_ungrouped <- function(
   # Per-stratum effort and rate, for the sectioned lake row's cross-section
   # covariance (GH #414).
   attr(result, "stratum_cells") <- stratum_cells(effort_df, rpue_df, strata_cols) # nolint: object_usage_linter
+  # Its rate and effort terms, for the lake row's df (GH #705).
+  attr(result, "df_terms") <- attr(estimates_df, "df_terms")
   result
 }
 
@@ -773,7 +777,9 @@ estimate_total_release_grouped <- function(
     expansion_se = named_expansion_se(effort_result, stratum_by_vars), # nolint: object_usage_linter
     expansion_structure = expansion_group_structure(design), # nolint: object_usage_linter
     expansion_decomposition = named_expansion_decomposition(effort_result, stratum_by_vars), # nolint: object_usage_linter
-    calibration_rel_var = effort_result$aerial_calibration_rel_var
+    calibration_rel_var = effort_result$aerial_calibration_rel_var,
+    effort_ci_df = effort_result$ci_df,
+    rate_ci_df = rpue_result$ci_df
   )
 
   new_creel_estimates( # nolint: object_usage_linter
@@ -872,7 +878,9 @@ estimate_total_release_species <- function(
       expansion_se = named_expansion_se(effort_result, stratum_by_vars), # nolint: object_usage_linter
       expansion_structure = expansion_group_structure(design), # nolint: object_usage_linter
       expansion_decomposition = named_expansion_decomposition(effort_result, stratum_by_vars), # nolint: object_usage_linter
-      calibration_rel_var = effort_result$aerial_calibration_rel_var
+      calibration_rel_var = effort_result$aerial_calibration_rel_var,
+      effort_ci_df = effort_result$ci_df,
+      rate_ci_df = attr(all_rate_df, "ci_df")[all_rate_df[[species_col]] == sp]
     )
 
     # Read off the product result before anything subsets it. The ungrouped
@@ -1028,6 +1036,7 @@ estimate_total_release_sections <- function(
   sec_decomposition <- vector("list", length(registered_sections))
   names(sec_decomposition) <- registered_sections
   sec_ci_df <- vector("list", length(registered_sections))
+  sec_df_terms <- list()
   names(sec_ci_df) <- registered_sections
   # Every section row's interval df, in row order, for the result's ci_df
   # (GH #585). sec_ci_df above is the ungrouped subset the lake row sums.
@@ -1146,6 +1155,7 @@ estimate_total_release_sections <- function(
         sec_expansion_se[[sec]] <- sec_result$se_expansion
         sec_decomposition[[sec]] <- sec_result$expansion_decomposition
         sec_ci_df[[sec]] <- sec_result$ci_df
+        sec_df_terms[[sec]] <- attr(sec_result, "df_terms")
         sec_row_df[[sec]] <- sec_result$ci_df
         section_rows[[sec]] <- tibble::tibble(
           !!section_col := sec,
@@ -1281,18 +1291,20 @@ estimate_total_release_sections <- function(
       )
     }
 
-    # CI for the lake total: the sum of the sections' own degrees of freedom,
-    # i.e. total interviews minus every section x stratum rate cell -- the rule
-    # compute_stratum_product_sum() applies within a section. `sum(n) -
-    # n_sections` matched it only while each section had one pooled rate
-    # (Codex, #409 review).
-    lake_df_parts <- unlist(sec_ci_df[present], use.names = FALSE)
-    df_lake <- if (length(lake_df_parts) == length(present)) {
-      max(1L, sum(lake_df_parts))
+    # CI for the lake total: Satterthwaite over every section's rate and
+    # effort terms (GH #705), by the rule product_total_df() applies within a
+    # section. The cross-section covariance -- shared count days, shared party
+    # sizes -- is effort-side and takes effort's df, as within a section.
+    lake_terms <- sec_df_terms[present]
+    df_lake <- if (length(present) > 0L && !any(vapply(lake_terms, is.null, logical(1L)))) {
+      part <- function(name) unlist(lapply(lake_terms, `[[`, name), use.names = FALSE)
+      product_total_df( # nolint: object_usage_linter
+        lake_se^2, part("var_rate"), part("df_rate"), part("var_effort"), part("df_effort")
+      )
     } else {
-      max(1L, sum(present_rows$n) - nrow(present_rows))
+      NA_real_ # a section's terms unknown: no df for the lake row either
     }
-    t_crit <- qt(1 - (1 - conf_level) / 2, df = df_lake)
+    t_crit <- design_t_crit(lake_se, conf_level, df_lake, ".lake_total") # nolint: object_usage_linter
     lake_ci_lower <- if (ci_type == "log" && lake_est > 0) {
       lake_est * exp(-t_crit * lake_se / lake_est)
     } else {

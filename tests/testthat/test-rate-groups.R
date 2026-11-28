@@ -83,11 +83,55 @@ test_that("one rate group per stratum reproduces the standard total exactly", {
       expect_equal(new$estimate, old$estimate, tolerance = 1e-10)
       expect_equal(new$se, old$se, tolerance = 1e-10)
       expect_equal(new$n, old$n)
+      # And the interval: one group per stratum shares no day, so the
+      # Satterthwaite df is the standard total's (GH #705).
+      expect_equal(q(fn(d, target = tg, rate_groups = rg))$ci_df, q(fn(d, target = tg))$ci_df, tolerance = 1e-10)
+      expect_equal(new$ci_upper, old$ci_upper, tolerance = 1e-10)
     }
   }
   old <- q(estimate_total_catch(d, by = day_type, target = "period_total"))$estimates
   new <- q(estimate_total_catch(d, by = day_type, target = "period_total", rate_groups = rg))$estimates
   expect_equal(new$se, old$se, tolerance = 1e-10)
+})
+
+test_that("a rate shared by two strata is one rate term on the pooled interviews' df (GH #705)", {
+  # One season rate R for both day types: the rate term (E1 + E2)^2 Var(R) is
+  # one part, its df the interview design's whole df (days minus strata); the
+  # effort side is one term per stratum, R^2 Var(E_h), on each stratum's df.
+  d <- season_design()
+  rg <- data.frame(day_type = c("weekday", "weekend"), grp = "season")
+  res <- q(estimate_total_catch(d, target = "period_total", rate_groups = rg))
+  rate <- res$rate_groups$rates
+  e <- q(estimate_effort(d, by = day_type, target = "period_total"))
+  df_rate <- as.numeric(survey::degf(d$interview_survey))
+  v_rate <- sum(e$estimates$estimate)^2 * rate$se^2
+  v_eff <- rate$estimate^2 * e$estimates$se^2
+  v_eff <- v_eff * (res$estimates$se^2 - v_rate) / sum(v_eff)
+  expected <- res$estimates$se^4 / (v_rate^2 / df_rate + sum(v_eff^2 / e$ci_df))
+  expect_equal(res$ci_df, expected, tolerance = 1e-8)
+})
+
+test_that("rate groups sharing interview days are one rate term on their pooled df (GH #705)", {
+  # Bank trips are interviewed on the same days as weekday and weekend boat
+  # trips, so all three group rates covary: the rate side E' V E is one term,
+  # on the interview design's whole df -- not three terms on each group's own
+  # days, which would treat correlated rates as independent. Written from the
+  # definition with the estimator's own pieces (the rates' covariance, the
+  # reweighted effort), not read back from its df.
+  d <- bank_boat_design()
+  rg <- bank_boat_groups()
+  res <- q(estimate_total_catch(d, target = "period_total", rate_groups = rg, product_variance = "first_order"))
+  da <- attach_rate_groups(d, resolve_rate_groups(d, rg))
+  rates <- q(rate_group_rates(da, "catch", "taylor", 0.95))
+  cells <- as.data.frame(q(estimate_effort_grouped(da, ".rate_group", "taylor", 0.95, target = "period_total"))$estimates)
+  g <- match(cells$.rate_group, rates$.rate_group)
+  v_rate <- as.numeric(crossprod(cells$estimate, attr(rates, "rate_vcov")[g, g] %*% cells$estimate))
+  w <- q(estimate_effort(reweight_counts_by_rate(da, rates), by = day_type, target = "period_total"))
+  v_eff <- w$estimates$se^2
+  v_eff <- v_eff * (res$estimates$se^2 - v_rate) / sum(v_eff)
+  df_rate <- as.numeric(survey::degf(da$interview_survey))
+  expected <- res$estimates$se^4 / (v_rate^2 / df_rate + sum(v_eff^2 / w$ci_df))
+  expect_equal(res$ci_df, expected, tolerance = 1e-8)
 })
 
 test_that("a rate shared by two strata enters the variance as (E1 + E2)^2 Var(R)", {

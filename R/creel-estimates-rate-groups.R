@@ -656,11 +656,14 @@ rate_group_product <- function(
   # Interviews counted once per group present in the row.
   groups_in_row <- lapply(row_key_w, function(k) unique(as.character(cell_effort$.rate_group[row_key_c == k])))
   n_row <- vapply(groups_in_row, function(g) sum(rates$n[match(g, rates$.rate_group)]), numeric(1))
-  k_row <- lengths(groups_in_row)
-  df_row <- pmax(1L, as.integer(n_row) - k_row)
-  z <- stats::qt(1 - (1 - conf_level) / 2, df = df_row)
-
+  df_row <- rate_group_row_df(
+    design, rates, cell_effort, idx, rate_vcov, weighted, by_vars,
+    row_key_w, row_key_c, variance, variance_method, conf_level, target
+  )
   se <- sqrt(variance)
+  labels <- if (length(by_vars) == 0L) NULL else group_labels(w_df, by_vars) # nolint: object_usage_linter
+  z <- design_t_crit(se, conf_level, df_row, labels) # nolint: object_usage_linter
+
   if (identical(ci_type, "log")) {
     use_log <- !is.na(w_df$estimate) & w_df$estimate > 0
     lower <- ifelse(use_log, w_df$estimate * exp(-z * se / w_df$estimate), pmax(0, w_df$estimate - z * se))
@@ -681,4 +684,81 @@ rate_group_product <- function(
   out$ci_upper <- upper
   out$n <- as.integer(n_row)
   list(estimates = out, se_expansion = w_result$se_expansion, ci_df = rep_len(as.numeric(df_row), nrow(out)))
+}
+
+
+#' Satterthwaite df of each rate-group total row
+#'
+#' Internal (GH #705). The same rule as `product_total_df()`, with the rate
+#' side in the pieces a rate-group total has. Rate groups whose interviews
+#' share a day covary (GH #664), so they form one term -- their part of
+#' `E' V E` -- on the design df of their interviews pooled (sampled days minus
+#' strata). Groups sharing no day are independent terms. The effort side is
+#' one term per stratum, on that stratum's count df, as for the standard
+#' total: with one group per stratum the two give the same df.
+#' @return One df per row.
+#' @keywords internal
+#' @noRd
+rate_group_row_df <- function(
+  design,
+  rates,
+  cell_effort,
+  idx,
+  rate_vcov,
+  weighted,
+  by_vars,
+  row_key_w,
+  row_key_c,
+  variance,
+  variance_method,
+  conf_level,
+  target
+) {
+  svy <- design$interview_survey
+  base <- attr(svy, "taylor_design") %||% svy
+  inset <- stats::weights(base, "sampling") != 0
+  day_of <- split(base$cluster[inset, 1], as.character(base$variables$.rate_group[inset]))
+
+  # Effort per row x stratum, on the reweighted counts: Var_E of the row is
+  # the sum of these, the strata being independent.
+  strata_cols <- design$strata_cols %||% character(0)
+  e_by <- unique(c(by_vars, strata_cols))
+  e_strat <- if (length(e_by) == 0L) {
+    quietly_effort(estimate_effort_total(weighted, variance_method, conf_level, target = target)) # nolint: object_usage_linter
+  } else {
+    quietly_effort(estimate_effort_grouped(weighted, e_by, variance_method, conf_level, target = target)) # nolint: object_usage_linter
+  }
+  e_df <- as.data.frame(e_strat$estimates)
+  e_ci_df <- rep_len(as.numeric(e_strat$ci_df %||% NA_real_), nrow(e_df))
+  e_key <- if (length(by_vars) == 0L) rep("all", nrow(e_df)) else group_key(e_df, by_vars) # nolint: object_usage_linter
+
+  vapply(seq_along(row_key_w), function(i) {
+    in_row <- row_key_c == row_key_w[[i]]
+    groups <- unique(as.character(cell_effort$.rate_group[in_row]))
+    # Join groups that share an interview day into one component.
+    comp <- seq_along(groups)
+    for (a in seq_along(groups)) {
+      for (b in seq_along(groups)) {
+        if (a < b && length(intersect(day_of[[groups[[a]]]], day_of[[groups[[b]]]])) > 0L) {
+          comp[comp == comp[[b]]] <- comp[[a]]
+        }
+      }
+    }
+    e <- cell_effort$estimate[in_row]
+    g <- idx[in_row]
+    cell_group <- as.character(cell_effort$.rate_group[in_row])
+    comps <- unique(comp)
+    var_rate <- vapply(comps, function(cc) {
+      keep <- cell_group %in% groups[comp == cc]
+      max(0, as.numeric(crossprod(e[keep], rate_vcov[g[keep], g[keep], drop = FALSE] %*% e[keep])))
+    }, numeric(1))
+    df_rate <- vapply(comps, function(cc) {
+      members <- groups[comp == cc]
+      design_df_where(svy, function(v) as.character(v$.rate_group) %in% members) # nolint: object_usage_linter
+    }, numeric(1))
+    rows_e <- e_key == row_key_w[[i]]
+    product_total_df( # nolint: object_usage_linter
+      variance[[i]], var_rate, df_rate, e_df$se[rows_e]^2, e_ci_df[rows_e]
+    )
+  }, numeric(1))
 }

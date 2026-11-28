@@ -196,6 +196,31 @@ design_df <- function(svy, by_vars = NULL, keys = NULL) {
   vapply(keys, function(k) count(inset & row_key == k), numeric(1), USE.NAMES = FALSE)
 }
 
+#' Design df of the rows `keep` selects, for a domain no `by` column names
+#'
+#' Internal (GH #705). The same count as `design_df()` -- sampled PSUs minus
+#' strata among the rows with weight -- over the rows `keep(variables)` marks,
+#' e.g. every interview in a set of rate groups.
+#' @param svy A survey design (a replicate design uses its Taylor design).
+#' @param keep Function of the design's variables returning a logical vector.
+#' @return One df.
+#' @keywords internal
+#' @noRd
+design_df_where <- function(svy, keep) {
+  base <- attr(svy, "taylor_design") %||% svy
+  if (!inherits(base, "survey.design2")) {
+    return(as.numeric(survey::degf(svy)))
+  }
+  in_domain <- keep(base$variables)
+  # Membership must be known: an NA would be a row of unknown domain, and
+  # counting it out (or in) would be a guess.
+  if (anyNA(in_domain)) {
+    creel_abort("Internal error: domain membership is NA for some rows.", .internal = TRUE) # nolint: object_usage_linter
+  }
+  sel <- stats::weights(base, "sampling") != 0 & in_domain
+  as.numeric(length(unique(base$cluster[sel, 1])) - length(unique(base$strata[sel, 1])))
+}
+
 variance_design_for <- function(design, variance_method, call = rlang::caller_env(), by = NULL) {
   if (isTRUE(attr(design, "interview_day_psu"))) {
     refuse_one_day_interviews(design, by = by, call = call)
