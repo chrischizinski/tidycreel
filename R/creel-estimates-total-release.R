@@ -702,7 +702,9 @@ estimate_total_release_ungrouped <- function(
     expansion_se = named_expansion_se(effort_result, strata_cols), # nolint: object_usage_linter
     expansion_structure = expansion_group_structure(design), # nolint: object_usage_linter
     expansion_decomposition = named_expansion_decomposition(effort_result, strata_cols), # nolint: object_usage_linter
-    calibration_rel_var = effort_result$aerial_calibration_rel_var
+    calibration_rel_var = effort_result$aerial_calibration_rel_var,
+    effort_ci_df = effort_result$ci_df,
+    rate_ci_df = rpue_result$ci_df
   )
 
   result <- new_creel_estimates( # nolint: object_usage_linter
@@ -773,7 +775,9 @@ estimate_total_release_grouped <- function(
     expansion_se = named_expansion_se(effort_result, stratum_by_vars), # nolint: object_usage_linter
     expansion_structure = expansion_group_structure(design), # nolint: object_usage_linter
     expansion_decomposition = named_expansion_decomposition(effort_result, stratum_by_vars), # nolint: object_usage_linter
-    calibration_rel_var = effort_result$aerial_calibration_rel_var
+    calibration_rel_var = effort_result$aerial_calibration_rel_var,
+    effort_ci_df = effort_result$ci_df,
+    rate_ci_df = rpue_result$ci_df
   )
 
   new_creel_estimates( # nolint: object_usage_linter
@@ -872,7 +876,9 @@ estimate_total_release_species <- function(
       expansion_se = named_expansion_se(effort_result, stratum_by_vars), # nolint: object_usage_linter
       expansion_structure = expansion_group_structure(design), # nolint: object_usage_linter
       expansion_decomposition = named_expansion_decomposition(effort_result, stratum_by_vars), # nolint: object_usage_linter
-      calibration_rel_var = effort_result$aerial_calibration_rel_var
+      calibration_rel_var = effort_result$aerial_calibration_rel_var,
+      effort_ci_df = effort_result$ci_df,
+      rate_ci_df = attr(all_rate_df, "ci_df")[all_rate_df[[species_col]] == sp]
     )
 
     # Read off the product result before anything subsets it. The ungrouped
@@ -1281,18 +1287,26 @@ estimate_total_release_sections <- function(
       )
     }
 
-    # CI for the lake total: the sum of the sections' own degrees of freedom,
-    # i.e. total interviews minus every section x stratum rate cell -- the rule
-    # compute_stratum_product_sum() applies within a section. `sum(n) -
-    # n_sections` matched it only while each section had one pooled rate
-    # (Codex, #409 review).
+    # CI for the lake total: Satterthwaite over the sections (GH #705). A
+    # section's df already pools its own effort and rate terms, and its
+    # v^2 / df is exactly the sum of those terms' v^2 / df, so combining the
+    # sections is combining every term. The cross-section covariance is spread
+    # over the sections in proportion to their variances, as the effort side
+    # of a section's own df is.
     lake_df_parts <- unlist(sec_ci_df[present], use.names = FALSE)
-    df_lake <- if (length(lake_df_parts) == length(present)) {
-      max(1L, sum(lake_df_parts))
+    df_lake <- if (length(present) > 0L && length(lake_df_parts) == length(present)) {
+      sec_var <- present_rows$se^2
+      if (sum(sec_var) > 0) {
+        sec_var <- sec_var * lake_se^2 / sum(sec_var)
+      }
+      as.numeric(satterthwaite_df( # nolint: object_usage_linter
+        matrix(sec_var, nrow = 1L),
+        matrix(lake_df_parts, nrow = 1L)
+      ))
     } else {
-      max(1L, sum(present_rows$n) - nrow(present_rows))
+      NA_real_ # a section's df unknown: no df for the lake row either
     }
-    t_crit <- qt(1 - (1 - conf_level) / 2, df = df_lake)
+    t_crit <- design_t_crit(lake_se, conf_level, df_lake, ".lake_total") # nolint: object_usage_linter
     lake_ci_lower <- if (ci_type == "log" && lake_est > 0) {
       lake_est * exp(-t_crit * lake_se / lake_est)
     } else {

@@ -196,6 +196,26 @@ design_df <- function(svy, by_vars = NULL, keys = NULL) {
   vapply(keys, function(k) count(inset & row_key == k), numeric(1), USE.NAMES = FALSE)
 }
 
+#' Design df of the rows `keep` selects, for a domain no `by` column names
+#'
+#' Internal (GH #705). The same count as `design_df()` -- sampled PSUs minus
+#' strata among the rows with weight -- over the rows `keep(variables)` marks,
+#' e.g. every interview in a set of rate groups.
+#' @param svy A survey design (a replicate design uses its Taylor design).
+#' @param keep Function of the design's variables returning a logical vector.
+#' @return One df.
+#' @keywords internal
+#' @noRd
+design_df_where <- function(svy, keep) {
+  base <- attr(svy, "taylor_design") %||% svy
+  if (!inherits(base, "survey.design2")) {
+    return(as.numeric(survey::degf(svy)))
+  }
+  sel <- stats::weights(base, "sampling") != 0 & keep(base$variables)
+  sel[is.na(sel)] <- FALSE
+  as.numeric(length(unique(base$cluster[sel, 1])) - length(unique(base$strata[sel, 1])))
+}
+
 variance_design_for <- function(design, variance_method, call = rlang::caller_env(), by = NULL) {
   if (isTRUE(attr(design, "interview_day_psu"))) {
     refuse_one_day_interviews(design, by = by, call = call)
