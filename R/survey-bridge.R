@@ -215,7 +215,7 @@ design_df_where <- function(svy, keep) {
   # Membership must be known: an NA would be a row of unknown domain, and
   # counting it out (or in) would be a guess.
   if (anyNA(in_domain)) {
-    creel_abort("Internal error: domain membership is NA for some rows.", .internal = TRUE)
+    creel_abort("Internal error: domain membership is NA for some rows.", .internal = TRUE) # nolint: object_usage_linter
   }
   sel <- stats::weights(base, "sampling") != 0 & in_domain
   as.numeric(length(unique(base$cluster[sel, 1])) - length(unique(base$strata[sel, 1])))
