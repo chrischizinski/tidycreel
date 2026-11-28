@@ -211,8 +211,13 @@ design_df_where <- function(svy, keep) {
   if (!inherits(base, "survey.design2")) {
     return(as.numeric(survey::degf(svy)))
   }
-  sel <- stats::weights(base, "sampling") != 0 & keep(base$variables)
-  sel[is.na(sel)] <- FALSE
+  in_domain <- keep(base$variables)
+  # Membership must be known: an NA would be a row of unknown domain, and
+  # counting it out (or in) would be a guess.
+  if (anyNA(in_domain)) {
+    creel_abort("Internal error: domain membership is NA for some rows.", .internal = TRUE)
+  }
+  sel <- stats::weights(base, "sampling") != 0 & in_domain
   as.numeric(length(unique(base$cluster[sel, 1])) - length(unique(base$strata[sel, 1])))
 }
 
