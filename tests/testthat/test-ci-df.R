@@ -412,6 +412,40 @@ test_that("grouped trips: each row and .overall take Satterthwaite df over effor
   # .overall: day types share no day, so four independent terms.
   v <- c(v_e, v_l)
   expect_equal(x$ci_df[3], sum(v)^2 / sum(v^2 / c(e$ci_df, df_L)))
+  # Both bounds of .overall come from its own df, not a row's.
+  o <- x$estimates[3, ]
+  expect_equal(o$estimate - o$ci_lower, stats::qt(0.975, x$ci_df[3]) * o$se)
+})
+
+test_that("trip length's df counts only days with a complete trip (GH #705)", {
+  # One stratum, and one day whose only trips are incomplete: that day is in
+  # the interview survey but contributes nothing to the mean trip length.
+  wk <- example_calendar[example_calendar$day_type == "weekday", ]
+  cnt <- example_counts[example_counts$date %in% wk$date, ]
+  iv <- example_interviews[example_interviews$date %in% wk$date, ]
+  iv$trip_status[iv$date == as.Date("2024-06-05")] <- "incomplete"
+  d <- creel_design(wk, date = date, strata = day_type)
+  d <- quiet(add_counts(d, cnt))
+  d <- quiet(add_interviews(d, iv,
+    catch = catch_total, effort = hours_fished, harvest = catch_kept,
+    trip_status = trip_status, trip_duration = trip_duration
+  ))
+  e <- quiet(estimate_effort(d))
+  x <- quiet(estimate_angler_trips(e, d))
+  expect_interval_uses_ci_df(x)
+  tl <- trip_length_estimates(d, e)
+  days_complete <- length(unique(iv$date[iv$trip_status == "complete"]))
+  expect_equal(tl$table$df_L, days_complete - 1)
+  expect_lt(tl$table$df_L, as.numeric(survey::degf(d$interview_survey)))
+})
+
+test_that("trips from an effort with no recorded df report an unknown df, not a guess (GH #705)", {
+  d <- trips_example()
+  e <- quiet(estimate_effort(d, by = day_type))
+  e$ci_df <- NULL
+  x <- quiet(estimate_angler_trips(e, d))
+  expect_true(all(is.na(x$ci_df)))
+  expect_true(all(is.na(x$estimates$ci_lower)))
 })
 
 test_that("groups sharing a sampled day are joined into one term, transitively (GH #705)", {

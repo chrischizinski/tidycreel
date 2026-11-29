@@ -990,7 +990,7 @@ estimate_mr_harvest <- function(
     # supplied harvest_rate_se has no recorded df, so it rides on N's.
     n_occ <- attr(angler_n, "n_occasions")
     df_h <- if (identical(angler_n$method, "mark-recapture-schumacher")) {
-      angler_n$ci_df
+      angler_n$ci_df %||% (n_occ - 2L)
     } else if (is.null(n_occ)) {
       n_mr - 1L
     } else {

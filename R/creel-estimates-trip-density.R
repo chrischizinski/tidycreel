@@ -295,7 +295,10 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
     # Two independent parts -- effort on the count days, trip length on the
     # complete trips' days -- so the df is Satterthwaite's over them (Cochran
     # 1977, eq. 5.16; GH #705), as for the product totals.
-    df_trips <- trips_row_df(se_E^2 / L^2, effort$ci_df, E^2 * se_L^2 / L^4, tl$table$df_L)
+    # An effort built before ci_df was recorded has none: unknown, not guessed.
+    df_trips <- trips_row_df(
+      se_E^2 / L^2, effort$ci_df %||% NA_real_, E^2 * se_L^2 / L^4, tl$table$df_L
+    )
     z <- design_t_crit(se_trips, conf_level, df_trips) # nolint: object_usage_linter
 
     estimates_df <- tibble::tibble(
