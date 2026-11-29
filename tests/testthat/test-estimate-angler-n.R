@@ -526,13 +526,17 @@ test_that("Test SE6: the method string and occasion attribute are carried for do
   MM <- c(0, cumsum(nn)[-length(nn)])
   result <- estimate_angler_n(M = MM, n = nn, m = mm, method = "schumacher")
   expect_equal(result$method, "mark-recapture-schumacher")
-  # estimate_mr_harvest() keys its df off this; without it the harvest interval
-  # would fall back to sum(m) - 1 (finding 33).
+  # Without the occasion count the harvest interval would fall back to
+  # sum(m) - 1 (finding 33).
   expect_equal(attr(result, "n_occasions"), 5L)
+  # Schumacher's N is on s - 2 = 3 df (Seber 1982, eq. 4.17), and the harvest
+  # built from it must use the same df, not Schnabel's s - 1 = 4 (GH #705).
+  expect_equal(result$ci_df, 3)
   harvest <- estimate_mr_harvest(angler_n = result, harvest_rate = 0.35)
   implied_t <- (harvest$estimates$ci_upper - harvest$estimates$estimate) /
     harvest$estimates$se
-  expect_equal(implied_t, stats::qt(0.975, df = 4), tolerance = 1e-6)
+  expect_equal(implied_t, stats::qt(0.975, df = 3), tolerance = 1e-6)
+  expect_equal(harvest$ci_df, result$ci_df)
 })
 
 test_that("Test SE7: bias_adjust rejects anything that is not a single non-missing logical", {

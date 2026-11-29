@@ -42,6 +42,18 @@ effort_rows_weighted_var <- function(effort, se_E, w) {
   sum(w^2 * own_var) + sum(vapply(shared, function(x) sum(w * x)^2, numeric(1)))
 }
 
+# Satterthwaite df of one trips row, E / L (GH #705): the effort term
+# Var(E) / L^2 on effort's df and the trip-length term E^2 Var(L) / L^4 on the
+# complete trips' df, independent parts (Cochran 1977, eq. 5.16).
+trips_row_df <- function(var_effort, df_effort, var_length, df_length) {
+  vapply(seq_along(var_effort), function(i) {
+    as.numeric(satterthwaite_df( # nolint: object_usage_linter
+      matrix(c(var_effort[[i]], var_length[[i]]), nrow = 1L),
+      matrix(c(df_effort[[i]], df_length[[i]]), nrow = 1L)
+    ))
+  }, numeric(1))
+}
+
 # Shared guard for the composable estimators that consume an effort object.
 #
 # This checks the *quantity* (is it effort at all?), never the actor. Effort
@@ -128,8 +140,10 @@ require_effort_estimates <- function(effort, arg = "effort", call = rlang::calle
 #'
 #' The mean is a ratio estimator on the interview survey design, so
 #' interviews on the same day are not treated as independent, and the
-#' confidence interval uses that design's degrees of freedom (days less
-#' strata) rather than the number of interviews.
+#' confidence interval's df is Satterthwaite's over the effort term (on
+#' effort's df) and the trip-length term (on the complete trips' sampled days
+#' less strata), rather than the number of interviews (GH #705). See
+#' \code{\link{creel_confidence_intervals}}.
 #'
 #' @param effort A \code{creel_estimates} object returned by
 #'   \code{\link{estimate_effort}}. Must have a numeric \code{estimate} column
@@ -247,7 +261,6 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
   # After the trip-length refusals (roving, unknown unit, no complete trip):
   # those say no trip length exists at all, which outranks how to combine one.
   refuse_trips_pooled_across_strata(effort, design)
-  df_L <- tl$df
   min_n_se <- 2L
 
   # --- ungrouped case ---
@@ -279,9 +292,14 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
     var_trips <- se_E^2 / L^2 + E^2 * se_L^2 / L^4
     se_trips <- sqrt(var_trips)
     trips <- E / L
-    # Design df of the interview survey (days less strata), not the number of
-    # interviews: interviews on one day are not independent (GH #689).
-    z <- stats::qt(1 - (1 - conf_level) / 2, df = max(1, df_L))
+    # Two independent parts -- effort on the count days, trip length on the
+    # complete trips' days -- so the df is Satterthwaite's over them (Cochran
+    # 1977, eq. 5.16; GH #705), as for the product totals.
+    # An effort built before ci_df was recorded has none: unknown, not guessed.
+    df_trips <- trips_row_df(
+      se_E^2 / L^2, effort$ci_df %||% NA_real_, E^2 * se_L^2 / L^4, tl$table$df_L
+    )
+    z <- design_t_crit(se_trips, conf_level, df_trips) # nolint: object_usage_linter
 
     estimates_df <- tibble::tibble(
       estimate = trips,
@@ -296,7 +314,7 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
         estimates = estimates_df,
         method = "angler-trips",
         variance_method = "delta",
-        ci_df = max(1, df_L),
+        ci_df = df_trips,
         design = NULL,
         conf_level = conf_level,
         by_vars = NULL,
@@ -378,9 +396,12 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
   trips <- E / L
   se_trips <- sqrt(var_trips)
 
-  # One design df for every row: the interview survey's days less strata
-  # (GH #689). The per-row interview count overstated it.
-  z_crit <- stats::qt(1 - (1 - conf_level) / 2, df = max(1, df_L))
+  # Each row: Satterthwaite over its effort and trip-length terms (GH #705).
+  df_effort_rows <- rep_len(as.numeric(effort$ci_df %||% NA_real_), nrow(joined))
+  df_rows <- trips_row_df(se_E^2 / L^2, df_effort_rows, E^2 * se_L_vec^2 / L^4, joined$df_L)
+  z_crit <- design_t_crit( # nolint: object_usage_linter
+    se_trips, conf_level, df_rows, group_labels(joined, effort$by_vars) # nolint: object_usage_linter
+  )
 
   # Per-stratum rows
   stratum_rows <- tibble::tibble(
@@ -417,6 +438,22 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
   g_L <- E / L^2
   overall_var <- effort_rows_weighted_var(effort, se_E, 1 / L) + drop(crossprod(g_L, vc_L %*% g_L))
   overall_se <- sqrt(overall_var)
+  # Satterthwaite over every row's terms. Trip-length means of groups that
+  # share a complete-trip day are correlated, so such groups form one term on
+  # their pooled df; the aerial shared multiplier sits with effort.
+  comp <- shared_day_components(tl$days[idx]) # nolint: object_usage_linter
+  var_len_comp <- vapply(unique(comp), function(cc) {
+    k <- comp == cc
+    drop(crossprod(g_L[k], vc_L[k, k, drop = FALSE] %*% g_L[k]))
+  }, numeric(1))
+  df_len_comp <- vapply(unique(comp), function(cc) {
+    keys <- group_key(joined[comp == cc, , drop = FALSE], effort$by_vars) # nolint: object_usage_linter
+    tl$domain_df(keys)
+  }, numeric(1))
+  overall_df <- product_total_df( # nolint: object_usage_linter
+    overall_var, var_len_comp, df_len_comp, se_E^2 / L^2, df_effort_rows
+  )
+  z_overall <- design_t_crit(overall_se, conf_level, overall_df, ".overall") # nolint: object_usage_linter
 
   overall_vals <- stats::setNames(
     rep(".overall", length(effort$by_vars)),
@@ -425,8 +462,8 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
   overall_row <- tibble::as_tibble(as.list(overall_vals))
   overall_row$estimate <- overall_est
   overall_row$se <- overall_se
-  overall_row$ci_lower <- overall_est - z_crit * overall_se
-  overall_row$ci_upper <- overall_est + z_crit * overall_se
+  overall_row$ci_lower <- overall_est - z_overall * overall_se
+  overall_row$ci_upper <- overall_est + z_overall * overall_se
   overall_row$n <- sum(joined$n_interviews)
 
   estimates_df <- dplyr::bind_rows(stratum_rows, overall_row)
@@ -435,7 +472,7 @@ estimate_angler_trips <- function(effort, design, conf_level = 0.95, ...) {
     estimates = estimates_df,
     method = "angler-trips",
     variance_method = "delta",
-    ci_df = max(1, df_L),
+    ci_df = c(df_rows, overall_df),
     design = NULL,
     conf_level = conf_level,
     by_vars = effort$by_vars,
@@ -660,10 +697,8 @@ trip_length_estimates <- function(design, effort, call = rlang::caller_env()) {
   # Taylor variance needs, and the interview survey is always Taylor. (It is
   # replicate designs that need drop = FALSE; see build_interview_survey().)
   # With drop = FALSE, svyby() would also visit groups that have no complete
-  # trip and fail on them. The df is the whole interview design's, as the
-  # effort estimators use theirs.
+  # trip and fail on them.
   sub <- svy[use, ]
-  df <- as.numeric(survey::degf(svy))
 
   # Complete trips on one day only: the ratio's linearised residuals sum to
   # zero within that day, so the SE would come out as 0 rather than unknown.
@@ -676,9 +711,12 @@ trip_length_estimates <- function(design, effort, call = rlang::caller_env()) {
       mean_L = as.numeric(stats::coef(r)),
       se_L = as.numeric(survey::SE(r)),
       n_interviews = sum(use),
-      n_days = length(unique(day_of[use]))
+      n_days = length(unique(day_of[use])),
+      # Design df of the complete trips the mean comes from: their sampled
+      # days less strata (GH #705), not the whole interview survey's.
+      df_L = design_df_where(svy, function(v) use) # nolint: object_usage_linter
     )
-    return(list(table = tab, df = df, vcov_L = NULL))
+    return(list(table = tab, vcov_L = NULL, days = list(unique(day_of[use]))))
   }
 
   # An unknown group keeps its own row, as in estimate_effort(by = ): svyby()
@@ -697,13 +735,26 @@ trip_length_estimates <- function(design, effort, call = rlang::caller_env()) {
   tab$n_interviews <- as.integer(n_by_key[match(tab_keys, names(n_by_key))])
   days_by_key <- tapply(day_of[use], keys_use, function(x) length(unique(x)))
   tab$n_days <- as.integer(days_by_key[match(tab_keys, names(days_by_key))])
+  # Each group's df is its own complete trips' (a domain, GH #705), and the
+  # days they fall on say which groups' means are correlated.
+  keys_all <- group_key(iv, by_vars) # nolint: object_usage_linter
+  tab$df_L <- vapply(tab_keys, function(k) {
+    design_df_where(svy, function(v) use & keys_all == k) # nolint: object_usage_linter
+  }, numeric(1), USE.NAMES = FALSE)
+  days <- lapply(tab_keys, function(k) unique(day_of[use & keys_all == k]))
   # vcov.svyby() cannot shape a single group's variance into a matrix.
   vcov_L <- if (nrow(tab) == 1L) {
     matrix(tab$se_L^2)
   } else {
     unname(as.matrix(stats::vcov(r)))
   }
-  list(table = tab, df = df, vcov_L = vcov_L)
+  list(
+    table = tab, vcov_L = vcov_L, days = days,
+    # df over several groups' complete trips pooled, for the `.overall` row.
+    domain_df = function(keys) {
+      design_df_where(svy, function(v) use & keys_all %in% keys) # nolint: object_usage_linter
+    }
+  )
 }
 
 

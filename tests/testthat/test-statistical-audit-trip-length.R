@@ -74,9 +74,13 @@ test_that("#689: the SE of trip length comes from the interview design, days as 
   E <- e$estimates$estimate
   expect_equal(t$se^2, e$estimates$se^2 / L^2 + E^2 * se_L^2 / L^4)
 
-  # df: the interview design's days less its stratum, not interviews less one.
-  df <- as.numeric(survey::degf(subset(s, trip_status == "complete")))
-  expect_lt(df, sum(iv$trip_status == "complete") - 1)
+  # df: the complete trips' days less their stratum, not interviews less one,
+  # combined with effort's df by Satterthwaite (GH #705).
+  df_l <- as.numeric(survey::degf(subset(s, trip_status == "complete")))
+  expect_lt(df_l, sum(iv$trip_status == "complete") - 1)
+  v_e <- e$estimates$se^2 / L^2
+  v_l <- E^2 * se_L^2 / L^4
+  df <- (v_e + v_l)^2 / (v_e^2 / e$ci_df + v_l^2 / df_l)
   expect_equal(t$ci_upper - t$estimate, stats::qt(0.975, df) * t$se)
 })
 

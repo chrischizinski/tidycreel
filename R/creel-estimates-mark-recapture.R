@@ -984,9 +984,18 @@ estimate_mr_harvest <- function(
     # right. For Schnabel it is sum(m), and keying the t quantile to that
     # repeats finding 29 on the harvest path: recaptures within one occasion
     # are not independent observations of the ratio. Use the occasion count
-    # that estimate_angler_n() attached instead. See finding 33.
+    # that estimate_angler_n() attached instead. See finding 33. Schumacher's
+    # N is a regression through the origin on s - 2 df (Seber 1982, eq. 4.17),
+    # and its harvest takes that df, not Schnabel's s - 1 (GH #705). A
+    # supplied harvest_rate_se has no recorded df, so it rides on N's.
     n_occ <- attr(angler_n, "n_occasions")
-    df_h <- if (is.null(n_occ)) n_mr - 1L else n_occ - 1L
+    df_h <- if (identical(angler_n$method, "mark-recapture-schumacher")) {
+      angler_n$ci_df %||% (n_occ - 2L)
+    } else if (is.null(n_occ)) {
+      n_mr - 1L
+    } else {
+      n_occ - 1L
+    }
     ci_df <- max(1L, df_h)
     z <- stats::qt(1 - (1 - conf_level) / 2, df = ci_df)
     ci_lo <- harvest_hat - z * se_H

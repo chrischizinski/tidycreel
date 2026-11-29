@@ -96,8 +96,10 @@ refused.
 
 The mean is a ratio estimator on the interview survey design, so
 interviews on the same day are not treated as independent, and the
-confidence interval uses that design's degrees of freedom (days less
-strata) rather than the number of interviews.
+confidence interval's df is Satterthwaite's over the effort term (on
+effort's df) and the trip-length term (on the complete trips' sampled days
+less strata), rather than the number of interviews (GH #705). See
+\code{\link{creel_confidence_intervals}}.
 }
 
 \examples{
