@@ -357,14 +357,90 @@ test_that("mark-recapture records the df of the interval it built, or NA", {
   expect_identical(big$ci_df, 3)
 })
 
-test_that("stratified exploitation records n_h - 1 per stratum and sum(n_h) - H overall", {
+test_that("stratified exploitation: n_h - 1 per stratum, Satterthwaite over strata overall (GH #705)", {
   strata_df <- data.frame(
     stratum = c("weekday", "weekend"), T_h = c(120L, 80L), C_h = c(280, 170),
     se_C_h = c(28, 22), n_h = c(110L, 70L), m_h = c(9L, 6L)
   )
   x <- estimate_exploitation_rate(strata = strata_df, by = "stratum")
   expect_interval_uses_ci_df(x)
-  expect_identical(x$ci_df, c(109, 69, 178))
+  expect_identical(x$ci_df[1:2], c(109, 69))
+  # The strata are independent samples, each on its own df (Cochran 1977,
+  # eq. 5.16): pooling them as sum(n_h) - H = 178 overstates the df.
+  v <- strata_df$T_h^2 * x$estimates$se[1:2]^2
+  expect_equal(x$ci_df[3], sum(v)^2 / sum(v^2 / c(109, 69)))
+  expect_lt(x$ci_df[3], 178)
+})
+
+# --- angler trips: effort and trip length, Satterthwaite (GH #705) ----------
+
+trips_example <- function() {
+  d <- creel_design(example_calendar, date = date, strata = day_type)
+  d <- quiet(add_counts(d, example_counts))
+  quiet(add_interviews(d, example_interviews,
+    catch = catch_total, effort = hours_fished, harvest = catch_kept,
+    trip_status = trip_status, trip_duration = trip_duration
+  ))
+}
+
+test_that("grouped trips: each row and .overall take Satterthwaite df over effort and trip length (GH #705)", {
+  d <- trips_example()
+  e <- quiet(estimate_effort(d, by = day_type))
+  x <- quiet(estimate_angler_trips(e, d))
+  expect_interval_uses_ci_df(x)
+
+  # Trip length by day type, from the complete trips on their own days.
+  iv <- d$interviews
+  iv$num <- iv$trip_duration
+  s <- suppressWarnings(survey::svydesign(ids = ~date, strata = ~day_type, data = iv))
+  cs <- subset(s, trip_status == "complete")
+  r <- survey::svyby(~num, ~day_type, cs, survey::svymean)
+  L <- r$num
+  se_L <- survey::SE(r)
+  df_L <- vapply(r$day_type, function(g) {
+    as.numeric(survey::degf(subset(s, trip_status == "complete" & day_type == g)))
+  }, numeric(1))
+  E <- e$estimates$estimate
+  v_e <- e$estimates$se^2 / L^2
+  v_l <- E^2 * se_L^2 / L^4
+  row_df <- (v_e + v_l)^2 / (v_e^2 / e$ci_df + v_l^2 / df_L)
+  expect_equal(x$ci_df[1:2], unname(row_df))
+  # The weekend's 3 count days and 3 complete-trip days now limit its
+  # interval; the old rule gave every row the whole interview survey's df.
+  expect_lt(x$ci_df[2], as.numeric(survey::degf(d$interview_survey)))
+
+  # .overall: day types share no day, so four independent terms.
+  v <- c(v_e, v_l)
+  expect_equal(x$ci_df[3], sum(v)^2 / sum(v^2 / c(e$ci_df, df_L)))
+})
+
+test_that("groups sharing a sampled day are joined into one term, transitively (GH #705)", {
+  # a-b share day 2 and b-c share day 3, so a and c are joined through b,
+  # though they share no day themselves; d stands alone.
+  comp <- shared_day_components(list(a = 1:2, b = 2:3, c = 3:4, d = 9))
+  expect_identical(length(unique(comp[1:3])), 1L)
+  expect_false(comp[[4]] %in% comp[1:3])
+})
+
+test_that("Schumacher harvest takes N's s - 2 df, not s - 1 (GH #705)", {
+  nn <- c(100, 120, 90, 110, 95)
+  mm <- c(0, 8, 11, 14, 19)
+  n_hat <- estimate_angler_n(M = c(0, cumsum(nn)[-5]), n = nn, m = mm, method = "schumacher")
+  h <- quiet(estimate_mr_harvest(angler_n = n_hat, harvest_rate = 0.35))
+  expect_interval_uses_ci_df(h)
+  expect_identical(h$ci_df, n_hat$ci_df)
+})
+
+test_that("exploitation from a creel_estimates C uses C's df with the recoveries' (GH #705)", {
+  d <- ms_design()
+  h <- quiet(estimate_total_harvest(d, target = "period_total"))
+  x <- quiet(estimate_exploitation_rate(T = 1000, C = h, n = 400, m = 20))
+  expect_interval_uses_ci_df(x)
+  # Satterthwaite's df lies between the smaller part's and the parts' sum;
+  # the bare-number path, which knows no df for C, stays on n - 1 = 399.
+  expect_gte(x$ci_df, min(399, h$ci_df))
+  expect_lte(x$ci_df, 399 + h$ci_df)
+  expect_false(isTRUE(all.equal(x$ci_df, 399)))
 })
 
 # --- guard: no constructor call can omit it ---------------------------------

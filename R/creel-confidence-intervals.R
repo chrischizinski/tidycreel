@@ -93,8 +93,24 @@
 #' A product total whose variance is known to be 0 (no catch anywhere) needs
 #' no small-sample correction: its `x$ci_df` is `Inf`, not `NA`.
 #'
-#' Not yet (GH #705): angler trips use the interview design's df, and
-#' mark-recapture and exploitation their own occasion- and stratum-count rules.
+#' - **Angler trips** (`estimate_angler_trips()`): trips are effort over
+#'   mean trip length, two independent parts, so each row takes
+#'   Satterthwaite's df over its effort term (effort's df) and its
+#'   trip-length term (its complete trips' sampled days less strata). The
+#'   `.overall` row runs over every row's terms; groups whose complete trips
+#'   share a day form one trip-length term on their pooled days.
+#' - **Mark-recapture harvest** (`estimate_mr_harvest()`): the symmetric
+#'   interval takes the df of the \eqn{\hat{N}} it is built from: \eqn{m - 1}
+#'   for Petersen and Chapman, \eqn{K - 1} occasions for Schnabel, and
+#'   \eqn{K - 2} for Schumacher (Seber 1982, eq. 4.17). A supplied
+#'   `harvest_rate_se` has no df of its own and rides on \eqn{\hat{N}}'s.
+#' - **Exploitation** (`estimate_exploitation_rate()`): the recovery term is
+#'   binomial on \eqn{n - 1} df. A `C` given as a `creel_estimates` brings its
+#'   own `ci_df`, and the two combine by Satterthwaite; a bare `se_C` has no
+#'   df and rides on \eqn{n - 1}. A stratum row takes \eqn{n_h - 1}; the
+#'   `.overall` row takes Satterthwaite's df over the strata, not
+#'   \eqn{\sum n_h - H}. The reporting-rate term rides on the others in
+#'   proportion, which leaves the df unchanged.
 #'
 #' Six estimators use `stats::qnorm()` instead — `est_biomass()`,
 #' `est_mean_length()`, `est_compliance()`, `est_mean_age()`, and since #310

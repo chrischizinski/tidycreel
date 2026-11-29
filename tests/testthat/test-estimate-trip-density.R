@@ -122,9 +122,18 @@ test_that("Test B: ungrouped — SE matches Delta Method formula Var(E/L) = Var(
   expected_se <- sqrt(var_trips)
 
   expect_equal(result$estimates$se, expected_se, tolerance = 1e-10)
-  # The CI uses the interview design's df (5 days less 1 stratum), not n - 1.
-  t4 <- stats::qt(0.975, df = 4)
-  expect_equal(result$estimates$ci_upper - result$estimates$estimate, t4 * expected_se)
+  # The CI's df is Satterthwaite's over the two parts (GH #705): this effort
+  # records df Inf, so only the trip-length term, on its complete trips' 5
+  # days less 1 stratum, limits it. Not n - 1, and not 4 for the whole sum.
+  v_e <- se_E^2 / L^2
+  v_l <- E^2 * se_L^2 / L^4
+  df_trips <- (v_e + v_l)^2 / (v_l^2 / 4)
+  expect_equal(result$ci_df, df_trips)
+  expect_gt(df_trips, 4)
+  expect_equal(
+    result$estimates$ci_upper - result$estimates$estimate,
+    stats::qt(0.975, df = df_trips) * expected_se
+  )
 })
 
 test_that("Test C: ungrouped — CI contains estimate", {

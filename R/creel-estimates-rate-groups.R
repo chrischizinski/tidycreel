@@ -687,6 +687,21 @@ rate_group_product <- function(
 }
 
 
+# Which groups share a sampled day, joined transitively: one label per group.
+# Their estimates are correlated, so a df counts them as one term over their
+# pooled days (GH #705).
+shared_day_components <- function(day_sets) {
+  comp <- seq_along(day_sets)
+  for (a in seq_along(day_sets)) {
+    for (b in seq_along(day_sets)) {
+      if (a < b && length(intersect(day_sets[[a]], day_sets[[b]])) > 0L) {
+        comp[comp == comp[[b]]] <- comp[[a]]
+      }
+    }
+  }
+  comp
+}
+
 #' Satterthwaite df of each rate-group total row
 #'
 #' Internal (GH #705). The same rule as `product_total_df()`, with the rate
@@ -736,14 +751,7 @@ rate_group_row_df <- function(
     in_row <- row_key_c == row_key_w[[i]]
     groups <- unique(as.character(cell_effort$.rate_group[in_row]))
     # Join groups that share an interview day into one component.
-    comp <- seq_along(groups)
-    for (a in seq_along(groups)) {
-      for (b in seq_along(groups)) {
-        if (a < b && length(intersect(day_of[[groups[[a]]]], day_of[[groups[[b]]]])) > 0L) {
-          comp[comp == comp[[b]]] <- comp[[a]]
-        }
-      }
-    }
+    comp <- shared_day_components(day_of[groups])
     e <- cell_effort$estimate[in_row]
     g <- idx[in_row]
     cell_group <- as.character(cell_effort$.rate_group[in_row])
