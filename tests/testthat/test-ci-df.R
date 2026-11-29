@@ -465,6 +465,22 @@ test_that("Schumacher harvest takes N's s - 2 df, not s - 1 (GH #705)", {
   expect_identical(h$ci_df, n_hat$ci_df)
 })
 
+test_that("a reporting-rate-only variance is not given infinite df (GH #705)", {
+  # Every tagged fish inspected was a recovery and C is known exactly, so the
+  # strata carry no variance; the reporting rate's SE is the whole of it, and
+  # it recorded no df. It rides on the strata's, never on Inf.
+  strata_df <- data.frame(
+    stratum = c("a", "b"), T_h = c(100L, 80L), C_h = c(50, 40),
+    se_C_h = c(0, 0), n_h = c(10L, 6L), m_h = c(10L, 6L)
+  )
+  x <- quiet(estimate_exploitation_rate(
+    strata = strata_df, reporting_rate = 0.8, reporting_rate_se = 0.05
+  ))
+  expect_gt(x$estimates$se[3], 0)
+  expect_true(is.finite(x$ci_df[3]))
+  expect_equal(x$ci_df[3], (1 + 1)^2 / (1 / 9 + 1 / 5))
+})
+
 test_that("exploitation from a creel_estimates C uses C's df with the recoveries' (GH #705)", {
   d <- ms_design()
   h <- quiet(estimate_total_harvest(d, target = "period_total"))
