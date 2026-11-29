@@ -38,9 +38,7 @@
   and the survey’s (Cochran 1977, eq. 5.16). A group sampled on no more
   days than it has strata has 0 df: its bounds are `NA` and a
   `creel_warning_zero_df_interval` names it. `x$ci_df` records each
-  row’s df. Angler trips, mark-recapture and exploitation are still to
-  move
-  ([\#705](https://github.com/chrischizinski/tidycreel/issues/705)); see
+  row’s df. See
   [`?creel_confidence_intervals`](https://chrischizinski.com/tidycreel/dev/reference/creel_confidence_intervals.md).
 
 - Catch, harvest and release totals
@@ -62,6 +60,27 @@
   sectioned lake row takes Satterthwaite’s df over its sections, not
   their sum. A total known to be zero records `ci_df = Inf`. Estimates
   and standard errors are unchanged.
+
+- The last three interval rules join the same one
+  ([\#705](https://github.com/chrischizinski/tidycreel/issues/705));
+  estimates and standard errors are unchanged.
+
+  - [`estimate_angler_trips()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_angler_trips.md)
+    takes Satterthwaite’s df over each row’s effort term and trip-length
+    term, the latter on its complete trips’ own days, instead of the
+    whole interview survey’s df for every row. On the example data the
+    weekend row’s df falls from 11 to 4.2 and its 95% interval is 24%
+    wider; `.overall` falls from 11 to 9.5 (2% wider).
+  - [`estimate_mr_harvest()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_mr_harvest.md)
+    from a Schumacher
+    [`estimate_angler_n()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_angler_n.md)
+    now uses N’s own K - 2 df (Seber 1982, eq. 4.17), not K - 1. With
+    five occasions that is 3 df instead of 4, and a 15% wider interval.
+  - [`estimate_exploitation_rate()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_exploitation_rate.md):
+    the stratified `.overall` row takes Satterthwaite’s df over its
+    strata instead of sum(n_h) - H, and a `C` passed as a
+    `creel_estimates` brings its own df into the interval with the
+    recoveries’ n - 1. A bare `se_C` keeps n - 1.
 
 - [`estimate_angler_trips()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_angler_trips.md)
   on a design with more than one stratum now needs effort grouped by

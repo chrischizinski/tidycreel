@@ -168,10 +168,25 @@ two, say – has 0 df and no t distribution to read. Its estimate and SE are
 reported, its bounds are <code>NA</code> and <code>x$ci_df</code> is <code>NA</code>, and a
 <code>creel_warning_zero_df_interval</code> names it.</p>
 <p>A product total whose variance is known to be 0 (no catch anywhere) needs
-no small-sample correction: its <code>x$ci_df</code> is <code>Inf</code>, not <code>NA</code>.</p>
-<p>Not yet (GH #705): angler trips use the interview design's df, and
-mark-recapture and exploitation their own occasion- and stratum-count rules.</p>
-<p>Six estimators use <code><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">stats::qnorm()</a></code> instead — <code><a href="est_biomass.html">est_biomass()</a></code>,
+no small-sample correction: its <code>x$ci_df</code> is <code>Inf</code>, not <code>NA</code>.</p><ul><li><p><strong>Angler trips</strong> (<code><a href="estimate_angler_trips.html">estimate_angler_trips()</a></code>): trips are effort over
+mean trip length, two independent parts, so each row takes
+Satterthwaite's df over its effort term (effort's df) and its
+trip-length term (its complete trips' sampled days less strata). The
+<code>.overall</code> row runs over every row's terms; groups whose complete trips
+share a day form one trip-length term on their pooled days.</p></li>
+<li><p><strong>Mark-recapture harvest</strong> (<code><a href="estimate_mr_harvest.html">estimate_mr_harvest()</a></code>): the symmetric
+interval takes the df of the \(\hat{N}\) it is built from: \(m - 1\)
+for Petersen and Chapman, \(K - 1\) occasions for Schnabel, and
+\(K - 2\) for Schumacher (Seber 1982, eq. 4.17). A supplied
+<code>harvest_rate_se</code> has no df of its own and rides on \(\hat{N}\)'s.</p></li>
+<li><p><strong>Exploitation</strong> (<code><a href="estimate_exploitation_rate.html">estimate_exploitation_rate()</a></code>): the recovery term is
+binomial on \(n - 1\) df. A <code>C</code> given as a <code>creel_estimates</code> brings its
+own <code>ci_df</code>, and the two combine by Satterthwaite; a bare <code>se_C</code> has no
+df and rides on \(n - 1\). A stratum row takes \(n_h - 1\); the
+<code>.overall</code> row takes Satterthwaite's df over the strata, not
+\(\sum n_h - H\). The reporting-rate term rides on the others in
+proportion, which leaves the df unchanged.</p></li>
+</ul><p>Six estimators use <code><a href="https://rdrr.io/r/stats/Normal.html" class="external-link">stats::qnorm()</a></code> instead — <code><a href="est_biomass.html">est_biomass()</a></code>,
 <code><a href="est_mean_length.html">est_mean_length()</a></code>, <code><a href="est_compliance.html">est_compliance()</a></code>, <code><a href="est_mean_age.html">est_mean_age()</a></code>, and since #310
 <code><a href="est_length_distribution.html">est_length_distribution()</a></code> and <code><a href="est_age_distribution.html">est_age_distribution()</a></code> themselves. This is
 deliberate, not an oversight.</p>
