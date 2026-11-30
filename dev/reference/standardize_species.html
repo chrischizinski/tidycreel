@@ -137,24 +137,34 @@ common-name matching only.</p></dd>
 
 
 <dt id="arg-custom-codes">custom_codes<a class="anchor" aria-label="anchor" href="#arg-custom-codes"></a></dt>
-<dd><p>Named character vector of project-defined overrides
-applied after the AFS lookup.  Names are species name strings (matched
-case-insensitively); values are the codes to assign.  Useful for hybrids,
-pooled entries, or valid species absent from the default AFS table.
-Example: <code>c("Wiper" = "WPR", "Crappie" = "CRP-POOL")</code>.
-<code>NULL</code> (default) applies no overrides.</p></dd>
+<dd><p>Named character vector of project-defined codes.
+Names are species name strings, matched exactly but case-insensitively
+and ignoring surrounding spaces; values are the codes to assign.  They
+override the built-in table: a name listed here gets its custom code
+even when the table would have matched it, so a project can keep every
+species in its own code set (e.g. <code>c("White Perch" = "WHP")</code>).
+Useful also for hybrids, pooled entries, and species absent from the
+built-in table.  <code>NULL</code> (default) applies none.</p></dd>
 
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p><code>data</code> with an additional <code>species_code</code> character column appended.
-Unmatched rows receive <code>NA_character_</code>.  When <code>custom_codes</code> is supplied,
-AFS-matched rows are not overwritten; only rows still <code>NA</code> after the AFS
-pass are candidates for custom matching.</p>
+Rows matched by neither <code>custom_codes</code> nor the built-in table receive
+<code>NA_character_</code>.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p><strong>Handling species not in the AFS table</strong></p>
+    <p><strong>Group labels are not matched</strong></p>
+<p>Names that describe a group rather than one species (<code>"shad"</code>,
+<code>"sunfish"</code>, <code>"bream"</code>, <code>"perch"</code>, <code>"salmon"</code>,
+<code>"pike"</code>, <code>"crappie"</code>, <code>"catfish"</code>) are deliberately not
+mapped to any one species, because doing so would silently move one
+species' catch into another's total.  They come back <code>NA</code> with a warning;
+assign them a pooled code with <code>custom_codes</code> (e.g.
+<code>c("Sunfish" = "SUN-POOL")</code>).  Likewise <code>"blue channel"</code> is
+not matched, since it may mean a blue or a channel catfish.</p>
+<p><strong>Handling species not in the AFS table</strong></p>
 <p>The AFS lookup covers common freshwater sport fish but cannot anticipate
 every project-specific entry.  Three common cases require <code>custom_codes</code>:</p><ul><li><p><strong>Hybrids</strong> (e.g. Wiper = Striped Bass × White Bass) — no universal
 AFS code; assign a project-defined code.</p></li>
@@ -215,19 +225,21 @@ correct code via <code>custom_codes</code> until the table is updated.</p></li>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 2 2024-06-02 Largemouth Bass    1          LMB</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3 2024-06-03         UNKNOWN    0         &lt;NA&gt;</span>
 <span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co"># Override project-specific entries that AFS cannot match</span></span></span>
+<span class="r-in"><span><span class="co"># Project codes: fill entries the table cannot match (a hybrid, a pooled</span></span></span>
+<span class="r-in"><span><span class="co"># group) and override ones it can (white perch is WPR in the table)</span></span></span>
 <span class="r-in"><span><span class="va">catch</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>  species <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Walleye"</span>, <span class="st">"Wiper"</span>, <span class="st">"Crappie"</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  species <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Walleye"</span>, <span class="st">"Wiper"</span>, <span class="st">"Crappie"</span>, <span class="st">"White Perch"</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>  stringsAsFactors <span class="op">=</span> <span class="cn">FALSE</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu">standardize_species</span><span class="op">(</span></span></span>
 <span class="r-in"><span>  <span class="va">catch</span>,</span></span>
-<span class="r-in"><span>  custom_codes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Wiper"</span> <span class="op">=</span> <span class="st">"WPR"</span>, <span class="st">"Crappie"</span> <span class="op">=</span> <span class="st">"CRP-POOL"</span><span class="op">)</span></span></span>
+<span class="r-in"><span>  custom_codes <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Wiper"</span> <span class="op">=</span> <span class="st">"WIP"</span>, <span class="st">"Crappie"</span> <span class="op">=</span> <span class="st">"CRP-POOL"</span>, <span class="st">"White Perch"</span> <span class="op">=</span> <span class="st">"WHP"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   species species_code</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 Walleye          WAE</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2   Wiper          WPR</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 Crappie     CRP-POOL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       species species_code</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     Walleye          WAE</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2       Wiper          WIP</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     Crappie     CRP-POOL</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4 White Perch          WHP</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

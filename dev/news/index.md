@@ -12,6 +12,26 @@
 
 ### Breaking changes
 
+- [`standardize_species()`](https://chrischizinski.com/tidycreel/dev/reference/standardize_species.md):
+  `custom_codes` now override the built-in table, as their documentation
+  always said, instead of only filling names the table missed
+  ([\#722](https://github.com/chrischizinski/tidycreel/issues/722)). A
+  project can keep every species in its own code set,
+  e.g. `custom_codes = c("White Perch" = "WHP")`; before, that entry was
+  ignored without a message.
+
+- [`standardize_species()`](https://chrischizinski.com/tidycreel/dev/reference/standardize_species.md)
+  no longer maps group labels to one species
+  ([\#721](https://github.com/chrischizinski/tidycreel/issues/721)).
+  `"shad"` (was gizzard shad), `"sunfish"` and `"bream"` (bluegill),
+  `"perch"` (yellow perch), `"salmon"` (Atlantic salmon), `"pike"`
+  (northern pike), `"papermouth"` (white crappie), `"chub"`, `"shiner"`,
+  `"sturgeon"` and `"blue channel"` (channel catfish, though it may mean
+  a blue catfish) now come back `NA` with the unmatched-species warning,
+  so one species’ catch is not silently counted as another’s. Pool them
+  with `custom_codes`. The table gains blue catfish (`BCF`), American
+  shad (`AMS`) and hickory shad (`HSD`).
+
 - Catch, harvest and release rate intervals, grouped effort intervals
   and every bus-route interval now use Student’s t on the survey’s
   design degrees of freedom – sampled days minus strata – instead of the

@@ -51,21 +51,33 @@ standardize_species(
 
 - custom_codes:
 
-  Named character vector of project-defined overrides applied after the
-  AFS lookup. Names are species name strings (matched
-  case-insensitively); values are the codes to assign. Useful for
-  hybrids, pooled entries, or valid species absent from the default AFS
-  table. Example: `c("Wiper" = "WPR", "Crappie" = "CRP-POOL")`. `NULL`
-  (default) applies no overrides.
+  Named character vector of project-defined codes. Names are species
+  name strings, matched exactly but case-insensitively and ignoring
+  surrounding spaces; values are the codes to assign. They override the
+  built-in table: a name listed here gets its custom code even when the
+  table would have matched it, so a project can keep every species in
+  its own code set (e.g. `c("White Perch" = "WHP")`). Useful also for
+  hybrids, pooled entries, and species absent from the built-in table.
+  `NULL` (default) applies none.
 
 ## Value
 
-`data` with an additional `species_code` character column appended.
-Unmatched rows receive `NA_character_`. When `custom_codes` is supplied,
-AFS-matched rows are not overwritten; only rows still `NA` after the AFS
-pass are candidates for custom matching.
+`data` with an additional `species_code` character column appended. Rows
+matched by neither `custom_codes` nor the built-in table receive
+`NA_character_`.
 
 ## Details
+
+**Group labels are not matched**
+
+Names that describe a group rather than one species (`"shad"`,
+`"sunfish"`, `"bream"`, `"perch"`, `"salmon"`, `"pike"`, `"crappie"`,
+`"catfish"`) are deliberately not mapped to any one species, because
+doing so would silently move one species' catch into another's total.
+They come back `NA` with a warning; assign them a pooled code with
+`custom_codes` (e.g. `c("Sunfish" = "SUN-POOL")`). Likewise
+`"blue channel"` is not matched, since it may mean a blue or a channel
+catfish.
 
 **Handling species not in the AFS table**
 
@@ -133,17 +145,19 @@ standardize_species(interviews)
 #> 2 2024-06-02 Largemouth Bass    1          LMB
 #> 3 2024-06-03         UNKNOWN    0         <NA>
 
-# Override project-specific entries that AFS cannot match
+# Project codes: fill entries the table cannot match (a hybrid, a pooled
+# group) and override ones it can (white perch is WPR in the table)
 catch <- data.frame(
-  species = c("Walleye", "Wiper", "Crappie"),
+  species = c("Walleye", "Wiper", "Crappie", "White Perch"),
   stringsAsFactors = FALSE
 )
 standardize_species(
   catch,
-  custom_codes = c("Wiper" = "WPR", "Crappie" = "CRP-POOL")
+  custom_codes = c("Wiper" = "WIP", "Crappie" = "CRP-POOL", "White Perch" = "WHP")
 )
-#>   species species_code
-#> 1 Walleye          WAE
-#> 2   Wiper          WPR
-#> 3 Crappie     CRP-POOL
+#>       species species_code
+#> 1     Walleye          WAE
+#> 2       Wiper          WIP
+#> 3     Crappie     CRP-POOL
+#> 4 White Perch          WHP
 ```
