@@ -30,18 +30,19 @@ common-name matching only.}
 \item{keep_original}{Logical.  If \code{TRUE} (default), the original
 \code{species_col} column is preserved unchanged.  Set \code{FALSE} to drop it.}
 
-\item{custom_codes}{Named character vector of project-defined overrides
-applied after the AFS lookup.  Names are species name strings (matched
-case-insensitively); values are the codes to assign.  Useful for hybrids,
-pooled entries, or valid species absent from the default AFS table.
-Example: \code{c("Wiper" = "WPR", "Crappie" = "CRP-POOL")}.
-\code{NULL} (default) applies no overrides.}
+\item{custom_codes}{Named character vector of project-defined codes.
+Names are species name strings, matched exactly but case-insensitively
+and ignoring surrounding spaces; values are the codes to assign.  They
+override the built-in table: a name listed here gets its custom code
+even when the table would have matched it, so a project can keep every
+species in its own code set (e.g. \code{c("White Perch" = "WHP")}).
+Useful also for hybrids, pooled entries, and species absent from the
+built-in table.  \code{NULL} (default) applies none.}
 }
 \value{
 \code{data} with an additional \code{species_code} character column appended.
-Unmatched rows receive \code{NA_character_}.  When \code{custom_codes} is supplied,
-AFS-matched rows are not overwritten; only rows still \code{NA} after the AFS
-pass are candidates for custom matching.
+Rows matched by neither \code{custom_codes} nor the built-in table receive
+\code{NA_character_}.
 }
 \description{
 Maps free-text species names in a data frame to canonical American
@@ -53,6 +54,17 @@ through directly.  Unmatched values are left as \code{NA} with a \code{cli} warn
 listing the unrecognised inputs.
 }
 \details{
+\strong{Group labels are not matched}
+
+Names that describe a group rather than one species (\code{"shad"},
+\code{"sunfish"}, \code{"bream"}, \code{"perch"}, \code{"salmon"},
+\code{"pike"}, \code{"crappie"}, \code{"catfish"}) are deliberately not
+mapped to any one species, because doing so would silently move one
+species' catch into another's total.  They come back \code{NA} with a warning;
+assign them a pooled code with \code{custom_codes} (e.g.
+\code{c("Sunfish" = "SUN-POOL")}).  Likewise \code{"blue channel"} is
+not matched, since it may mean a blue or a channel catfish.
+
 \strong{Handling species not in the AFS table}
 
 The AFS lookup covers common freshwater sport fish but cannot anticipate
@@ -75,14 +87,15 @@ interviews <- data.frame(
 )
 standardize_species(interviews)
 
-# Override project-specific entries that AFS cannot match
+# Project codes: fill entries the table cannot match (a hybrid, a pooled
+# group) and override ones it can (white perch is WPR in the table)
 catch <- data.frame(
-  species = c("Walleye", "Wiper", "Crappie"),
+  species = c("Walleye", "Wiper", "Crappie", "White Perch"),
   stringsAsFactors = FALSE
 )
 standardize_species(
   catch,
-  custom_codes = c("Wiper" = "WPR", "Crappie" = "CRP-POOL")
+  custom_codes = c("Wiper" = "WIP", "Crappie" = "CRP-POOL", "White Perch" = "WHP")
 )
 
 }

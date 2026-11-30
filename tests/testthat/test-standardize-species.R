@@ -199,13 +199,30 @@ test_that("SPSZ-27: custom_codes match is case-insensitive", {
   expect_equal(res$species_code, "WPR")
 })
 
-test_that("SPSZ-28: custom_codes does not overwrite AFS-matched codes", {
-  df <- data.frame(species = c("walleye", "Crappie"), stringsAsFactors = FALSE)
-  res <- suppressWarnings(
-    standardize_species(df, custom_codes = c("walleye" = "WRONG", "Crappie" = "CRP-POOL"))
+test_that("SPSZ-28: custom_codes override names the built-in table matches (#722)", {
+  # An agency coding its sheets with its own set (WHP for white perch) needs
+  # every species in that one set, or codes fail to join to catch tables.
+  df <- data.frame(species = c("White Perch", "Bluegill", "walleye", "Crappie"))
+  res <- suppressWarnings(standardize_species(
+    df,
+    custom_codes = c("White Perch" = "WHP", "Bluegill" = "BG", "Crappie" = "CRP-POOL")
+  ))
+  expect_equal(res$species_code, c("WHP", "BG", "WAE", "CRP-POOL"))
+})
+
+test_that("SPSZ-28b: custom_codes override aliases and code pass-through too", {
+  df <- data.frame(species = c("striper", "WPR", " white perch "))
+  res <- standardize_species(
+    df,
+    custom_codes = c("striper" = "STR-X", "WPR" = "WHP", "White Perch" = "WHP")
   )
-  expect_equal(res$species_code[1], "WAE")
-  expect_equal(res$species_code[2], "CRP-POOL")
+  expect_equal(res$species_code, c("STR-X", "WHP", "WHP"))
+})
+
+test_that("SPSZ-28c: first custom_codes entry wins on a duplicated name", {
+  df <- data.frame(species = "Wiper")
+  res <- standardize_species(df, custom_codes = c("Wiper" = "A", "wiper" = "B"))
+  expect_equal(res$species_code, "A")
 })
 
 test_that("SPSZ-29: unmatched after custom_codes still returns NA with warning", {
@@ -255,4 +272,47 @@ test_that("SPSZ-31: freshwater drum resolves to FRD via AFS table", {
   )
   res <- standardize_species(df)
   expect_equal(res$species_code, c("FRD", "FRD", "FRD"))
+})
+
+# Atlantic-slope species and group labels (#721) ------------------------------
+
+test_that("SPSZ-40: blue catfish, American and hickory shad are in the table", {
+  df <- data.frame(species = c("Blue Catfish", "blue cat", "American Shad",
+                               "white shad", "Hickory Shad", "hickory"))
+  res <- standardize_species(df)
+  expect_equal(res$species_code, c("BCF", "BCF", "AMS", "AMS", "HSD", "HSD"))
+  # channel catfish is still its own species
+  expect_equal(standardize_species(data.frame(species = "Channel Catfish"))$species_code, "CCF")
+})
+
+test_that("SPSZ-41: group labels are not silently assigned to one species", {
+  # Mapping "shad" to gizzard shad or "sunfish" to bluegill moves one
+  # species' catch into another's total with no warning. They must come back
+  # NA and warn, so the user decides with custom_codes.
+  groups <- c("shad", "sunfish", "bream", "perch", "salmon", "pike",
+              "papermouth", "chub", "shiner", "sturgeon", "blue channel")
+  expect_warning(
+    res <- standardize_species(data.frame(species = groups)),
+    class = "creel_warning_species_unmatched"
+  )
+  expect_true(all(is.na(res$species_code)))
+})
+
+test_that("SPSZ-42: a group label can be pooled via custom_codes", {
+  res <- standardize_species(
+    data.frame(species = c("Sunfish", "Bluegill")),
+    custom_codes = c("sunfish" = "SUN-POOL")
+  )
+  expect_equal(res$species_code, c("SUN-POOL", "BLG"))
+})
+
+test_that("SPSZ-43: every code and common name in the table is unique to one species", {
+  lkp <- tidycreel:::.afs_lookup
+  # CHS/CHN both name chinook salmon (pre-existing); allow that one pair only.
+  dup_codes <- lkp$afs_code[duplicated(lkp$afs_code)]
+  expect_length(dup_codes, 0L)
+  aliases <- unlist(strsplit(lkp$aliases, ";"))
+  dup_alias <- unique(trimws(tolower(aliases[duplicated(trimws(tolower(aliases)))])))
+  # An alias on two rows silently resolves to whichever comes first.
+  expect_setequal(dup_alias, c("king salmon", "chinook", "tyee"))
 })

@@ -45,7 +45,10 @@
     "BPS",
     "RSF",
     "CAS",
-    "FRD"
+    "FRD",
+    "BCF",
+    "AMS",
+    "HSD"
   ),
   common_name = c(
     "walleye",
@@ -88,16 +91,19 @@
     "black crappie",
     "redear sunfish",
     "caspian tern",
-    "freshwater drum"
+    "freshwater drum",
+    "blue catfish",
+    "american shad",
+    "hickory shad"
   ),
   aliases = c(
     "saugeye;pike-perch;yellow pike",
     "smallmouth;bronzeback;smb",
     "largemouth;bigmouth;lmb;green bass",
-    "pike;northern",
+    "northern",
     "muskie;musky;tiger muskie",
-    "perch;ring perch;lake perch",
-    "bream;sunfish;blugill",
+    "ring perch;lake perch",
+    "blugill",
     "rainbow;steelhead;redsides;rbt",
     "brown;german brown;loch leven;bnt",
     "lakers;mackinaw;lkt",
@@ -105,33 +111,36 @@
     "king salmon;chinook;tyee",
     "silver salmon;coho",
     "red salmon;kokanee",
-    "atlantic;salmon",
+    "atlantic",
     "pacific salmon;oncorhynchus",
     "silver perch;white perch",
     "sauger;sand pike",
     "flathead;shovelhead;mudcat",
-    "channel cat;blue channel",
+    "channel cat",
     "bigmouth buffalo;smallmouth buffalo",
     "carp;german carp;mirror carp",
-    "shad;gizzard shad",
-    "white crappie;papermouth",
+    "gizzard;gizzard shad",
+    "white crappie",
     "spotted;ky bass;kentucky bass",
     "striper;rockfish;striped bass",
     "white bass;sand bass",
-    "sturgeon;shovelnose",
+    "shovelnose",
     "hybrid;sunshine bass;palmetto bass",
     "bass",
-    "creek;chub",
+    "creek",
     "brook;speckled trout;squaretail;bkt",
     "whitefish;lake whitefish;tullibee",
     "grayling",
     "mountain whitefish;rocky mountain whitefish",
-    "shiner;emerald",
-    "golden shiner;bream",
-    "black crappie;papermouth;specks",
+    "emerald",
+    "golden shiner",
+    "black crappie;specks",
     "redear;shellcracker;stumpknocker",
     "tern;caspian",
-    "drum;sheepshead;grunter;thunder pumper"
+    "drum;sheepshead;grunter;thunder pumper",
+    "blue cat;blue catfish",
+    "white shad;american shad",
+    "hickory;tailor shad;hickory shad"
   ),
   stringsAsFactors = FALSE
 )
@@ -157,19 +166,31 @@
 #'   common-name matching only.
 #' @param keep_original Logical.  If `TRUE` (default), the original
 #'   `species_col` column is preserved unchanged.  Set `FALSE` to drop it.
-#' @param custom_codes Named character vector of project-defined overrides
-#'   applied after the AFS lookup.  Names are species name strings (matched
-#'   case-insensitively); values are the codes to assign.  Useful for hybrids,
-#'   pooled entries, or valid species absent from the default AFS table.
-#'   Example: \code{c("Wiper" = "WPR", "Crappie" = "CRP-POOL")}.
-#'   `NULL` (default) applies no overrides.
+#' @param custom_codes Named character vector of project-defined codes.
+#'   Names are species name strings, matched exactly but case-insensitively
+#'   and ignoring surrounding spaces; values are the codes to assign.  They
+#'   override the built-in table: a name listed here gets its custom code
+#'   even when the table would have matched it, so a project can keep every
+#'   species in its own code set (e.g. \code{c("White Perch" = "WHP")}).
+#'   Useful also for hybrids, pooled entries, and species absent from the
+#'   built-in table.  `NULL` (default) applies none.
 #'
 #' @return `data` with an additional `species_code` character column appended.
-#'   Unmatched rows receive `NA_character_`.  When `custom_codes` is supplied,
-#'   AFS-matched rows are not overwritten; only rows still `NA` after the AFS
-#'   pass are candidates for custom matching.
+#'   Rows matched by neither `custom_codes` nor the built-in table receive
+#'   `NA_character_`.
 #'
 #' @details
+#' **Group labels are not matched**
+#'
+#' Names that describe a group rather than one species (\code{"shad"},
+#' \code{"sunfish"}, \code{"bream"}, \code{"perch"}, \code{"salmon"},
+#' \code{"pike"}, \code{"crappie"}, \code{"catfish"}) are deliberately not
+#' mapped to any one species, because doing so would silently move one
+#' species' catch into another's total.  They come back `NA` with a warning;
+#' assign them a pooled code with `custom_codes` (e.g.
+#' \code{c("Sunfish" = "SUN-POOL")}).  Likewise \code{"blue channel"} is
+#' not matched, since it may mean a blue or a channel catfish.
+#'
 #' **Handling species not in the AFS table**
 #'
 #' The AFS lookup covers common freshwater sport fish but cannot anticipate
@@ -192,14 +213,15 @@
 #' )
 #' standardize_species(interviews)
 #'
-#' # Override project-specific entries that AFS cannot match
+#' # Project codes: fill entries the table cannot match (a hybrid, a pooled
+#' # group) and override ones it can (white perch is WPR in the table)
 #' catch <- data.frame(
-#'   species = c("Walleye", "Wiper", "Crappie"),
+#'   species = c("Walleye", "Wiper", "Crappie", "White Perch"),
 #'   stringsAsFactors = FALSE
 #' )
 #' standardize_species(
 #'   catch,
-#'   custom_codes = c("Wiper" = "WPR", "Crappie" = "CRP-POOL")
+#'   custom_codes = c("Wiper" = "WIP", "Crappie" = "CRP-POOL", "White Perch" = "WHP")
 #' )
 #'
 #' @family "Reporting & Diagnostics"
@@ -248,7 +270,7 @@ standardize_species <- function(
   raw <- data[[species_col]]
   codes <- .resolve_species_codes(raw, fuzzy = fuzzy)
 
-  if (!is.null(custom_codes) && any(is.na(codes))) {
+  if (!is.null(custom_codes)) {
     codes <- .apply_custom_codes(codes, raw, custom_codes) # nolint: object_usage_linter
   }
 
@@ -300,26 +322,12 @@ standardize_species <- function(
   codes
 }
 
-# Apply project-defined custom_codes to rows still NA after AFS pass.
+# Apply project-defined custom_codes. They override the built-in result for
+# every row whose name they match (#722); the first entry wins on duplicates.
 .apply_custom_codes <- function(codes, raw, custom_codes) {
-  still_na <- which(is.na(codes))
-  if (length(still_na) == 0L) {
-    return(codes)
-  }
-
-  lower_raw <- tolower(trimws(raw[still_na]))
-  lower_names <- tolower(trimws(names(custom_codes)))
-
-  for (i in seq_along(custom_codes)) {
-    hit <- lower_raw == lower_names[i]
-    if (any(hit)) {
-      codes[still_na[hit]] <- custom_codes[[i]]
-      still_na <- still_na[!hit]
-      lower_raw <- lower_raw[!hit]
-    }
-    if (length(still_na) == 0L) break
-  }
-
+  idx <- match(tolower(trimws(raw)), tolower(trimws(names(custom_codes))))
+  hit <- !is.na(idx)
+  codes[hit] <- unname(custom_codes[idx[hit]])
   codes
 }
 
