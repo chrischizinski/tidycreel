@@ -982,7 +982,7 @@ summarize_successful_parties <- function(design, sought_species = NULL) {
   successful_ids <- unlist(
     lapply(sought_vals, function(sp) {
       counts <- sought_value_counts(
-        catch_data, sought_map[[sp]], "caught",
+        catch_data, sought_map[[match(sp, names(sought_map))]], "caught",
         uid_col = uid_col, species_col = species_col,
         type_col = type_col, count_col = count_col
       )
@@ -1250,13 +1250,15 @@ summarize_by_trip_length <- function(design) {
 #' one of two things the catch table cannot tell apart: a label that can never
 #' match (\code{"sunfish spp."}, \code{"anything"}, a \code{"Walleye"} /
 #' \code{"walleye"} spelling split), whose while-sought quantity is undefined,
-#' or a real species that no party caught, whose rate is a true zero. Both used
-#' to be filled with zero, so a group target read as a precise \code{0} with
-#' SE \code{0}; reporting \code{NA} instead would erase the true zeros.
+#' or a real species that no party caught, a true zero. Both used to be
+#' filled with zero, so a group target's parties read as catching none of it (a
+#' while-sought rate of exactly \code{0} with SE \code{0}, and no successful
+#' party); reporting \code{NA} instead would erase the true zeros.
 #'
 #' Declare each value in \code{sought_species}: map a group to the species it
-#' covers, whose counts are then summed per interview, or map a species to
-#' itself to confirm that nobody caught it. A target that is genuinely unknown
+#' covers (each named once), whose counts are then summed per interview, or
+#' map a species to itself to confirm that nobody caught it. A target that is
+#' genuinely unknown
 #' belongs as \code{NA} in the interview data, where it is excluded and
 #' counted. The check uses every catch fate, so a party that caught its target
 #' but harvested none still has a real harvest rate of zero.
@@ -1352,8 +1354,9 @@ sought_target_counts <- function(interviews, catch_data, catch_type_val, uid_col
     sought_map <- stats::setNames(as.list(sought_vals), sought_vals)
   }
   parts <- lapply(sought_vals, function(sp) {
+    # By position: `[[` on a name cannot find an empty-string label.
     counts <- sought_value_counts(
-      catch_data, sought_map[[sp]], catch_type_val,
+      catch_data, sought_map[[match(sp, names(sought_map))]], catch_type_val,
       uid_col = catch_uid_col, species_col = species_col,
       type_col = type_col, count_col = count_col
     )
@@ -1410,13 +1413,16 @@ resolve_sought_species <- function(sought_species, sought, catch_species, call) 
   if (!is.null(sought_species)) {
     keys <- names(sought_species)
     ok_values <- vapply(sought_species, function(v) {
-      is.character(v) && length(v) > 0L && !anyNA(v) && all(nzchar(v))
+      is.character(v) && length(v) > 0L && !anyNA(v) && all(nzchar(v)) &&
+        anyDuplicated(v) == 0L
     }, logical(1))
     well_formed <- is.list(sought_species) && !is.null(keys) && all(nzchar(keys)) &&
       anyDuplicated(keys) == 0L && all(ok_values)
     if (!well_formed) {
       creel_abort(c(
         "{.arg sought_species} must be a named list of character vectors.",
+        "x" = "Each element must name each catch species once, with no {.code NA}:
+               a repeated species would be counted twice.",
         "i" = "Each name is a sought value; each element the catch species it covers,
                e.g. {.code list(`sunfish spp.` = c(\"bluegill\", \"pumpkinseed\"))}."
       ), class = "creel_error_invalid_input", call = call)
@@ -1436,9 +1442,9 @@ resolve_sought_species <- function(sought_species, sought, catch_species, call) 
     creel_abort(c(
       "{length(unmatched)} sought value{?s} match{?es/} no species in the catch table.",
       "x" = "Unmatched: {.val {unmatched}}.",
-      "i" = "A group label has no while-sought rate until it is mapped to its
-             species; a real species nobody caught has a rate of zero. The catch
-             table cannot tell the two apart.",
+      "i" = "A group label covers no species until it is mapped to them; a real
+             species nobody caught is a true zero. The catch table cannot tell the
+             two apart.",
       "i" = "Declare each in {.arg sought_species}: a group as
              {.code `sunfish spp.` = c(\"bluegill\", \"pumpkinseed\")}, a species
              nobody caught as {.code muskellunge = \"muskellunge\"}. A target that
@@ -1446,7 +1452,7 @@ resolve_sought_species <- function(sought_species, sought, catch_species, call) 
     ), class = "creel_error_sought_unmatched", call = call)
   }
   sought_map <- stats::setNames(as.list(sought_vals), sought_vals)
-  sought_map[names(sought_species)] <- sought_species
+  sought_map[match(names(sought_species), sought_vals)] <- sought_species
   sought_map
 }
 

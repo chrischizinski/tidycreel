@@ -140,13 +140,15 @@ carries, of any fate, is \strong{refused}
 one of two things the catch table cannot tell apart: a label that can never
 match (\code{"sunfish spp."}, \code{"anything"}, a \code{"Walleye"} /
 \code{"walleye"} spelling split), whose while-sought quantity is undefined,
-or a real species that no party caught, whose rate is a true zero. Both used
-to be filled with zero, so a group target read as a precise \code{0} with
-SE \code{0}; reporting \code{NA} instead would erase the true zeros.
+or a real species that no party caught, a true zero. Both used to be
+filled with zero, so a group target's parties read as catching none of it (a
+while-sought rate of exactly \code{0} with SE \code{0}, and no successful
+party); reporting \code{NA} instead would erase the true zeros.
 
 Declare each value in \code{sought_species}: map a group to the species it
-covers, whose counts are then summed per interview, or map a species to
-itself to confirm that nobody caught it. A target that is genuinely unknown
+covers (each named once), whose counts are then summed per interview, or
+map a species to itself to confirm that nobody caught it. A target that is
+genuinely unknown
 belongs as \code{NA} in the interview data, where it is excluded and
 counted. The check uses every catch fate, so a party that caught its target
 but harvested none still has a real harvest rate of zero.

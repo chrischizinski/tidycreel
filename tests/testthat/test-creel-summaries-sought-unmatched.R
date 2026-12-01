@@ -145,3 +145,49 @@ test_that("a declaration naming no sought value, or malformed, is refused (SU-07
     class = "creel_error_invalid_input"
   )
 })
+
+test_that("a species repeated inside a group is refused, not counted twice (SU-08)", {
+  # Summed per member, a repeat would double the group's catch and its rate
+  # with no message -- the precise-but-wrong number this refusal exists to stop.
+  d <- su_design(relabel_panfish)
+  expect_error(
+    summarize_cws_rates(d, sought_species = list(`sunfish spp.` = c("panfish", "panfish"))),
+    class = "creel_error_invalid_input"
+  )
+})
+
+test_that("an empty-string label matched in both tables is still counted (SU-09)", {
+  # `[[` by name cannot find "", so the map is read by position. Before the map
+  # existed, "" sought matched "" species like any other value.
+  to_empty <- function(x) {
+    x[x == "panfish"] <- ""
+    x
+  }
+  base <- su_design()
+  d <- su_design(
+    function(iv) transform(iv, species_sought = to_empty(species_sought)),
+    function(ct) transform(ct, species = to_empty(species))
+  )
+  r <- suppressWarnings(summarize_cws_rates(d, by = species_sought))
+  b <- summarize_cws_rates(base, by = species_sought)
+  expect_equal(
+    sort(r$mean_rate[!is.na(r$mean_rate)]),
+    sort(b$mean_rate)
+  )
+})
+
+test_that("the report template stops on an undeclared sought value, not silently (SU-10)", {
+  # The template wraps each summary in maybe(), which drops a table on any
+  # error. An undeclared value is the analyst's decision, so it must stop the
+  # render with the values named rather than leave the section blank.
+  tpl <- readLines(system.file("quarto", "templates", "creel-report", "template.qmd",
+    package = "tidycreel"
+  ))
+  from <- grep("^maybe <- function", tpl)
+  to <- from + grep("^}", tpl[from:length(tpl)])[1] - 1L
+  chunk <- tpl[from:to]
+  design <- su_design(relabel_panfish) # nolint: object_usage_linter
+  eval(parse(text = chunk))
+  expect_error(maybe(summarize_cws_rates(design)), class = "creel_error_sought_unmatched")
+  expect_null(maybe(stop("some other failure")))
+})
