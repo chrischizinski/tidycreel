@@ -54,8 +54,11 @@ else
     exit 1
 fi
 
-# Run R CMD check
+# Run R CMD check. The Docker image has no LaTeX, so --no-manual stays and this
+# is NOT a submission gate: a manual that does not compile passes here (GH #358,
+# #707). `just check` on a machine with pdflatex builds the manual.
 print_status "Running R CMD check..."
+print_warning "R CMD check here skips the PDF manual (no LaTeX in the image). Run 'just check' before submitting."
 if docker run --rm -v $(pwd):/home/tidycreel tidycreel:test \
     Rscript -e "rcmdcheck::rcmdcheck(args = c('--no-manual', '--as-cran'), error_on='warning', check_dir='check')"; then
     print_status "✅ R CMD check passed"
@@ -73,4 +76,4 @@ else
     print_warning "⚠️  Coverage report failed (non-blocking)"
 fi
 
-print_status "🎉 All checks passed! Ready to push to GitHub."
+print_status "🎉 All checks passed (PDF manual NOT built -- run 'just check' before submitting)."
