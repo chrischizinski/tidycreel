@@ -795,7 +795,8 @@
   so two imputation runs of one count series are caught too. Combining camera
   effort with ground effort needs the same unit and target, as for any
   effort. Calibrated camera effort is refused beside bus-route or ice
-  effort, whose interviews cannot be checked against the calibration's, and
+  effort, or effort expanded by an estimated party size, whose interviews
+  cannot be checked against the calibration's, and
   camera estimates saved before this change must be re-estimated.
 
 * `combine_estimates()` sums totals from independently sampled surveys --

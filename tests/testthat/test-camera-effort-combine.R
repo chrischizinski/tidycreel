@@ -321,3 +321,29 @@ test_that("CEC-13 the same interviews under two party sizes are one calibration"
     fit_named(cb, 2)$provenance$camera_calibration
   )
 })
+
+test_that("CEC-14 calibrated camera effort is refused beside party-size-expanded effort", {
+  ca <- cec_counts(1L)
+  ints <- cec_interviews(ca, 11L)
+  cam <- cec_ratio(ca, ints)
+
+  # Ground boat counts on other days, expanded by a mean party size estimated
+  # from the same interviews that calibrate the camera. The ground part keeps
+  # only a party-size stamp and the camera only a calibration stamp, so the
+  # shared interviews cannot be seen.
+  mps <- mean_party_size(ints, party_size) # nolint: object_usage_linter
+  boats <- data.frame(
+    date = as.Date("2025-06-01") + 0:5,
+    day_type = rep(c("weekday", "weekend"), 3),
+    bank_anglers = c(3, 5, 2, 4, 8, 10),
+    angler_boats = c(6, 2, 4, 8, 5, 5),
+    stringsAsFactors = FALSE
+  )
+  derived <- derive_angler_count(boats, bank = bank_anglers, boat_count = angler_boats, party_size = mps) # nolint: object_usage_linter
+  ground_design <- creel_design(boats[, c("date", "day_type")], date = date, strata = day_type) # nolint: object_usage_linter
+  ground <- suppressWarnings(estimate_effort(suppressWarnings(add_counts(ground_design, derived, count_col = "angler_count")))) # nolint: object_usage_linter
+  expect_false(is.null(ground$provenance$party_size))
+
+  expect_error(combine_estimates(cam, ground), class = "creel_error_combine_unsupported")
+  expect_error(compare_estimates(ground, cam), class = "creel_error_combine_unsupported")
+})
