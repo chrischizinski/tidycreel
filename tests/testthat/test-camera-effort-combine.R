@@ -285,3 +285,24 @@ test_that("CEC-12 different trips with the same daily totals are different calib
   b <- cec_ratio(ca, trips(c(2, 2)))$provenance$camera_calibration
   expect_length(intersect(a, b), 0L)
 })
+
+test_that("CEC-13 the same interviews under two party sizes are one calibration", {
+  ca <- cec_counts(1L)
+  cb <- ca
+  cb$ingress_count <- ca$ingress_count + 500L
+  ints <- cec_interviews(ca, 11L)
+  fit <- function(counts, n) {
+    suppressWarnings(est_effort_camera(
+      suppressWarnings(add_counts(cec_design(counts), counts)),
+      interviews = ints, n_anglers = n
+    ))
+  }
+  # The party size scales the effort before the ratio, so a stamp of the
+  # scaled values would make one interview set look like two -- and pass two
+  # dependent estimates, both in angler-hours, as independent.
+  a <- fit(ca, 1)
+  b <- fit(cb, 2)
+  expect_identical(a$unit, b$unit)
+  expect_setequal(a$provenance$camera_calibration, b$provenance$camera_calibration)
+  expect_error(combine_estimates(a, b), class = "creel_error_combine_shared_camera_calibration")
+})
