@@ -747,8 +747,12 @@ test_that("an interview absent from the catch table still reads as zero (CATCH-0
     catch_type = "harvested",
     stringsAsFactors = FALSE
   )
+  # bass and panfish appear in no catch row here, so since GH #723 they must be
+  # declared: mapped to themselves, as real species these parties caught none of.
   res <- suppressWarnings(suppressMessages(
-    summarize_hws_rates(add_catch_std(d, one_row))
+    summarize_hws_rates(add_catch_std(d, one_row),
+      sought_species = list(bass = "bass", panfish = "panfish")
+    )
   ))
   df <- as.data.frame(res)
 
@@ -771,7 +775,9 @@ test_that("an interview absent from the catch table still reads as zero (CATCH-0
     stringsAsFactors = FALSE
   )
   res_none <- suppressWarnings(suppressMessages(
-    summarize_hws_rates(add_catch_std(d, none))
+    summarize_hws_rates(add_catch_std(d, none),
+      sought_species = list(walleye = "walleye", panfish = "panfish")
+    )
   ))
   df_none <- as.data.frame(res_none)
   expect_equal(df_none$N[[1]], df$N[[1]])

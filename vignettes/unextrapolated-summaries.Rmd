@@ -192,6 +192,11 @@ parties seeking that species caught, on average, 0.6 of it per angler-hour; rate
 1.0 are common. For the share of parties that caught at least one, use
 `summarize_successful_parties()`.
 
+A sought value must name a species in the catch table. A group target such as
+`"sunfish spp."` or `"anything"` matches no catch row, and neither does a real
+species that nobody caught; the two are refused until you say which they are, with
+`` sought_species = list(`sunfish spp.` = c("bluegill", "pumpkinseed"), muskellunge = "muskellunge") ``.
+
 ## Length Frequency Distributions
 
 Length data attached via `add_lengths()` can be summarized by catch type and species.

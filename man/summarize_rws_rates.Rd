@@ -4,7 +4,12 @@
 \alias{summarize_rws_rates}
 \title{Compute released-while-sought (RWS) rates by group}
 \usage{
-summarize_rws_rates(design, by = NULL, conf_level = 0.95)
+summarize_rws_rates(
+  design,
+  by = NULL,
+  conf_level = 0.95,
+  sought_species = NULL
+)
 }
 \arguments{
 \item{design}{A \code{creel_design} object with interviews attached via
@@ -18,6 +23,13 @@ returns a single overall rate across all interviews.}
 
 \item{conf_level}{Numeric confidence level for the t-interval.
 Default 0.95.}
+
+\item{sought_species}{Optional named list declaring \code{species_sought}
+values that match no species in the catch table. Each name is a sought
+value; each element is a character vector of the catch species it covers,
+e.g. \code{list(`sunfish spp.` = c("bluegill", "pumpkinseed"),
+  muskellunge = "muskellunge")}. A name that no interview sought is refused.
+See the section on sought values that match no catch species.}
 }
 \value{
 A \code{data.frame} with class
@@ -109,6 +121,26 @@ interview missing more than one thing is counted once.
 A column holding both unrecorded values and the literal value
 \code{"Unknown"} warns: the two are pooled into one row and cannot be told
 apart in the output.
+}
+
+\section{Sought values that match no catch species}{
+
+A recorded \code{species_sought} value that no row of the catch table
+carries, of any fate, is \strong{refused}
+(\code{creel_error_sought_unmatched}), naming the values. Such a value is
+one of two things the catch table cannot tell apart: a label that can never
+match (\code{"sunfish spp."}, \code{"anything"}, a \code{"Walleye"} /
+\code{"walleye"} spelling split), whose while-sought quantity is undefined,
+or a real species that no party caught, whose rate is a true zero. Both used
+to be filled with zero, so a group target read as a precise \code{0} with
+SE \code{0}; reporting \code{NA} instead would erase the true zeros.
+
+Declare each value in \code{sought_species}: map a group to the species it
+covers, whose counts are then summed per interview, or map a species to
+itself to confirm that nobody caught it. A target that is genuinely unknown
+belongs as \code{NA} in the interview data, where it is excluded and
+counted. The check uses every catch fate, so a party that caught its target
+but harvested none still has a real harvest rate of zero.
 }
 
 \examples{
