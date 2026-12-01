@@ -270,7 +270,7 @@ test_that("unsupported estimates and non-estimates are refused", {
   expect_error(combine_estimates(north()), class = "creel_error_combine_too_few") # nolint: object_usage_linter
   expect_error(combine_estimates(north(), data.frame()), class = "creel_error_combine_not_estimate") # nolint: object_usage_linter
   # Each keeps no data its independence could be checked against.
-  for (m in c("petersen", "angler-trips", "camera_ratio", "camera_mi", "total-sections", "product-total-catch-sections")) {
+  for (m in c("petersen", "angler-trips", "total-sections", "product-total-catch-sections")) {
     odd <- north()
     odd$method <- m
     expect_error(combine_estimates(odd, odd), class = "creel_error_combine_unsupported", info = m) # nolint: object_usage_linter

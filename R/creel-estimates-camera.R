@@ -406,16 +406,30 @@ estimate_effort_camera <- function(
         var_rho <- NA_real_
       }
 
+      # The calibration's identity, for combine_estimates() (GH #716): the
+      # paired days and daily efforts the ratio's error comes from. The stratum
+      # label is left out, so the same interviews filed under another label
+      # still match; the counts are left out because a shared count table is
+      # checked on its own, through the design.
+      paired_order <- order(int_dates_matched)
+      stamp <- rlang::hash(list(
+        "camera_calibration",
+        int_dates_matched[paired_order],
+        E_d[paired_order]
+      ))
+
       data.frame(
         stratum = s,
         rho = rho,
         var_rho = var_rho,
         n_cam = nrow(cnt_sub),
         n_int = nrow(int_sub),
+        stamp = stamp,
         stringsAsFactors = FALSE
       )
     })
     cal <- do.call(rbind, cal_rows)
+    camera_calibration <- sort(unique(cal$stamp))
 
     # Weighted total: sum(N_h * rho_h * mean_count_h)
     # Use svytotal on raw count then multiply stratum-level totals by rho
@@ -606,6 +620,9 @@ estimate_effort_camera <- function(
     ) *
       h_open^2
     method_label <- "camera_raw"
+    # Declared, not estimated: no interviews entered, so there is no shared
+    # calibration data to stamp. Its unknown variance already makes the SE NA.
+    camera_calibration <- NULL
     # Raw count x h_open hours. The guard above establishes that no T_d has
     # already been applied, so h_open is the sole period source and this is
     # angler-hours -- the same reasoning as the aerial estimator.
@@ -653,6 +670,11 @@ estimate_effort_camera <- function(
     unit = effort_unit_label, # nolint: object_usage_linter
     # Also set per branch: the raw path has no calibration component at all.
     se_components = se_components, # nolint: object_usage_linter
-    ci_df = df
+    ci_df = df,
+    # Every camera path sums the counts over the sampled days: the survey
+    # design above is get_effort_target_design(design, "sampled_days") and the
+    # SE basis defaults to the same target (GH #716).
+    effort_target = "sampled_days",
+    camera_calibration = camera_calibration # nolint: object_usage_linter
   )
 }

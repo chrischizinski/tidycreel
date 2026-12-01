@@ -304,6 +304,10 @@ product_total_variance <- function(e_est, e_se, r_est, r_se, product_variance) {
 #' @param aerial_calibration_rel_var NULL, or the aerial calibration's relative
 #'   variance for a total to add once after summing (GH #150, #470). Passed
 #'   here rather than assigned afterwards, so it is validated.
+#' @param camera_calibration NULL, or the fingerprints of the camera
+#'   calibration interviews behind the estimate (GH #716). The interviews are
+#'   an argument of the camera estimator, not part of `design`, so the
+#'   estimator passes them here; they cannot be derived from `design`.
 #' @param provenance NULL to derive the provenance from `design` (every
 #'   estimator), or a ready list for a result with no single design -- only
 #'   [combine_estimates()], which passes the union of its parts' stamps.
@@ -320,7 +324,8 @@ product_total_variance <- function(e_est, e_se, r_est, r_se, product_variance) {
 #'   - se_components: named list of SE contributions, or NULL
 #'   - ci_df: numeric, one entry per row of `estimates`
 #'   - aerial_calibration_rel_var: numeric or NULL
-#'   - provenance: list of `party_size` and `aerial_calibration`, each NULL
+#'   - provenance: list of `party_size`, `aerial_calibration` and
+#'     `camera_calibration`, each NULL
 #'     (no such estimated component entered), a character vector of
 #'     fingerprints, or `NA_character_` (one entered; identity unknown). Derived
 #'     here from `design` unless `provenance` is supplied, which only
@@ -343,6 +348,7 @@ new_creel_estimates <- function(
   se_components = NULL,
   ci_df,
   aerial_calibration_rel_var = NULL,
+  camera_calibration = NULL,
   provenance = NULL
 ) {
   # Only what the preprocessing below needs; every rule on the finished object
@@ -437,7 +443,8 @@ new_creel_estimates <- function(
       # and carries the union of its parts' stamps instead.
       provenance = provenance %||% list(
         party_size = party_size_provenance(design, se_expansion),
-        aerial_calibration = if (is.null(effort_target)) NULL else aerial_calibration_fingerprint(design)
+        aerial_calibration = if (is.null(effort_target)) NULL else aerial_calibration_fingerprint(design),
+        camera_calibration = camera_calibration
       )
     ),
     class = "creel_estimates"
@@ -483,9 +490,10 @@ validate_creel_estimates <- function(x) {
   # a vector would be recycled across rows.
   rel_var_ok <- is.null(rel_var) ||
     (is.numeric(rel_var) && length(rel_var) == 1L && (is.na(rel_var) || rel_var >= 0))
-  prov_shape_ok <- is.list(prov) && setequal(names(prov), c("party_size", "aerial_calibration"))
+  prov_shape_ok <- is.list(prov) &&
+    setequal(names(prov), c("party_size", "aerial_calibration", "camera_calibration"))
   prov_entries_ok <- prov_shape_ok && prov_entry_ok(prov$party_size) &&
-    prov_entry_ok(prov$aerial_calibration)
+    prov_entry_ok(prov$aerial_calibration) && prov_entry_ok(prov$camera_calibration)
 
   stopifnot(
     "estimates must be a data.frame" = is.data.frame(x$estimates),
@@ -517,7 +525,7 @@ validate_creel_estimates <- function(x) {
     # and recording that faithfully is this slot's job, not refusing it.
     "ci_df must be non-negative, Inf or NA" = all(is.na(ci_df) | ci_df >= 0),
     "aerial_calibration_rel_var must be NULL or one non-negative number" = rel_var_ok,
-    "provenance must be a list of party_size and aerial_calibration" = prov_shape_ok,
+    "provenance must be a list of party_size, aerial_calibration and camera_calibration" = prov_shape_ok,
     "provenance entries must be NULL or character" = prov_entries_ok,
     # A party-size component with no identity, or an identity with no
     # component, would let a later combination pass or refuse on the wrong

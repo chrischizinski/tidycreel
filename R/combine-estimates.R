@@ -33,11 +33,18 @@
 #' Overlapping coverage that the data cannot show -- day and night windows
 #' that overlap, two lakes sharing a section -- is the user's responsibility.
 #'
-#' Supported quantities: effort and total catch, harvest and release,
-#' including per-species tables. Refused, because the estimate does not keep
-#' the data its independence would be checked against: sectioned estimates,
-#' camera effort (its calibration interviews are an argument, not part of the
-#' design), angler trips and mark-recapture harvest.
+#' Supported quantities: effort (including camera effort) and total catch,
+#' harvest and release, including per-species tables. Refused, because the
+#' estimate does not keep the data its independence would be checked against:
+#' sectioned estimates, angler trips and mark-recapture harvest.
+#'
+#' Camera effort (GH #716) is checked on its counts and on its calibration
+#' interviews. Two parts whose calibration ratio for any stratum was estimated
+#' from the same paired interview days and efforts are refused with
+#' `creel_error_combine_shared_camera_calibration`; a calibration that only
+#' partly overlaps another is not detected. For [est_effort_camera_mi()] the
+#' counts compared are the observed rows, which every imputation shares; the
+#' imputed rows differ from run to run by construction and are not compared.
 #'
 #' Rows are compared by what they record -- date, count, effort, catch,
 #' harvest, time, trip status, as the design maps them -- not by column name.
@@ -258,11 +265,17 @@ estimate_quantity <- function(x) {
   }
   # Not supported in v1, because their shared data cannot be checked:
   # sectioned estimates carry section rows and a lake total in one table;
-  # camera effort takes its calibration interviews as an argument the
-  # estimate does not keep (and the imputation path keeps no counts); angler
-  # trips keep no design. Refused as unsupported rather than passed unchecked.
-  if (grepl("sections$", m) || startsWith(m, "camera") || m == "angler-trips") {
+  # angler trips keep no design. Refused as unsupported rather than passed
+  # unchecked.
+  if (grepl("sections$", m) || m == "angler-trips") {
     return(NA_character_)
+  }
+  # Camera effort is effort on the sampled days (GH #716). Its calibration
+  # interviews are checked through the `camera_calibration` provenance stamp,
+  # and its counts through the design -- for the imputation path, the observed
+  # rows the imputations share.
+  if (m %in% c("camera_ratio", "camera_raw", "camera_mi")) {
+    return("effort")
   }
   # A per-species table is the same quantity, one row per species.
   m <- sub("-species", "", m, fixed = TRUE)
@@ -333,7 +346,7 @@ check_combinable <- function(parts, op, call = rlang::caller_env()) {
           "."
         ),
         "i" = paste(
-          "Sectioned, camera, angler-trip and mark-recapture estimates do not keep the data",
+          "Sectioned, angler-trip and mark-recapture estimates do not keep the data",
           "their independence would be checked against. See {.code ?{fn}}."
         )
       ),
@@ -426,13 +439,17 @@ check_same_slot <- function(parts, slot, label, class, call, hint = NULL) {
 #' @keywords internal
 #' @noRd
 check_shared_provenance <- function(parts, call) {
-  for (component in c("party_size", "aerial_calibration")) {
-    label <- if (component == "party_size") "party-size estimate" else "aerial calibration"
-    hint <- if (component == "party_size") {
-      "Re-derive the counts with {.fn derive_angler_count}, which records it in {.field expansion_id}."
-    } else {
+  for (component in c("party_size", "aerial_calibration", "camera_calibration")) {
+    label <- switch(component,
+      party_size = "party-size estimate",
+      aerial_calibration = "aerial calibration",
+      camera_calibration = "camera calibration"
+    )
+    hint <- switch(component,
+      party_size = "Re-derive the counts with {.fn derive_angler_count}, which records it in {.field expansion_id}.",
+      camera_calibration = "Calibrate each part with its own interviews, or estimate both parts in one design.",
       "Re-estimate the part from its design."
-    }
+    )
     stamps <- lapply(parts, function(p) part_provenance(p)[[component]])
     unknown <- which(vapply(stamps, function(s) !is.null(s) && anyNA(s), logical(1)))
     if (length(unknown) > 0L) {
@@ -771,5 +788,9 @@ union_provenance <- function(parts) {
     vals <- unlist(stamps)
     if (anyNA(vals)) NA_character_ else sort(unique(vals))
   }
-  list(party_size = one("party_size"), aerial_calibration = one("aerial_calibration"))
+  list(
+    party_size = one("party_size"),
+    aerial_calibration = one("aerial_calibration"),
+    camera_calibration = one("camera_calibration")
+  )
 }
