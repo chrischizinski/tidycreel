@@ -868,7 +868,11 @@ summarize_by_species_sought <- function(design) {
 #' An unrecorded \emph{angler type} leaves success perfectly determinable --
 #' only the reporting group is unknown -- so those rows carry real counts. So
 #' does a sought species genuinely \emph{recorded} as \code{"Unknown"}: that is
-#' a real answer, not a missing one, and it keeps its own counts.
+#' a real answer, not a missing one, and it keeps its own counts -- provided it
+#' matches a catch species or is declared in \code{sought_species} (see below).
+#'
+#' @inheritParams summarize_cws_rates
+#' @inheritSection summarize_cws_rates Sought values that match no catch species
 #'
 #' @return A \code{data.frame} with class
 #'   \code{c("creel_summary_successful_parties", "data.frame")} and columns:
@@ -894,7 +898,7 @@ summarize_by_species_sought <- function(design) {
 #'
 #' @family "Reporting & Diagnostics"
 #' @export
-summarize_successful_parties <- function(design) {
+summarize_successful_parties <- function(design, sought_species = NULL) {
   # Guard 1: type check
   if (!inherits(design, "creel_design")) {
     creel_abort(c(
@@ -967,12 +971,18 @@ summarize_successful_parties <- function(design) {
   # rule, and it applies the fallback per species-interview PAIR rather than per
   # species or per table, which is the grain GH #318 and GH #320 settled on.
   # Called once per sought species, since the species differs by interview.
-  sought_vals <- unique(as.character(interviews[[ss_col]]))
-  sought_vals <- sought_vals[!is.na(sought_vals)]
+  #
+  # A sought value matching no catch species is refused unless declared, as in
+  # the while-sought rates: undeclared, it could never succeed (GH #723).
+  sought_map <- resolve_sought_species(
+    sought_species, interviews[[ss_col]], catch_data[[species_col]],
+    call = rlang::current_env()
+  )
+  sought_vals <- names(sought_map)
   successful_ids <- unlist(
     lapply(sought_vals, function(sp) {
-      counts <- species_counts_per_interview( # nolint: object_usage_linter
-        catch_data, sp, "caught",
+      counts <- sought_value_counts(
+        catch_data, sought_map[[match(sp, names(sought_map))]], "caught",
         uid_col = uid_col, species_col = species_col,
         type_col = type_col, count_col = count_col
       )
@@ -1233,6 +1243,26 @@ summarize_by_trip_length <- function(design) {
 #' \code{"Unknown"} warns: the two are pooled into one row and cannot be told
 #' apart in the output.
 #'
+#' @section Sought values that match no catch species:
+#' A recorded \code{species_sought} value that no row of the catch table
+#' carries, of any fate, is \strong{refused}
+#' (\code{creel_error_sought_unmatched}), naming the values. Such a value is
+#' one of two things the catch table cannot tell apart: a label that can never
+#' match (\code{"sunfish spp."}, \code{"anything"}, a \code{"Walleye"} /
+#' \code{"walleye"} spelling split), whose while-sought quantity is undefined,
+#' or a real species that no party caught, a true zero. Both used to be
+#' filled with zero, so a group target's parties read as catching none of it (a
+#' while-sought rate of exactly \code{0} with SE \code{0}, and no successful
+#' party); reporting \code{NA} instead would erase the true zeros.
+#'
+#' Declare each value in \code{sought_species}: map a group to the species it
+#' covers (each named once), whose counts are then summed per interview, or
+#' map a species to itself to confirm that nobody caught it. A target that is
+#' genuinely unknown
+#' belongs as \code{NA} in the interview data, where it is excluded and
+#' counted. The check uses every catch fate, so a party that caught its target
+#' but harvested none still has a real harvest rate of zero.
+#'
 #' @param by Optional tidy selector for grouping columns from
 #'   \code{design$interviews}. Common choices:
 #'   \code{by = species_sought} (CWS-03),
@@ -1242,6 +1272,12 @@ summarize_by_trip_length <- function(design) {
 #' @param conf_level Numeric confidence level for the t-interval.
 #'   Default 0.95.
 #'
+#' @param sought_species Optional named list declaring \code{species_sought}
+#'   values that match no species in the catch table. Each name is a sought
+#'   value; each element is a character vector of the catch species it covers,
+#'   e.g. \code{list(`sunfish spp.` = c("bluegill", "pumpkinseed"),
+#'   muskellunge = "muskellunge")}. A name that no interview sought is refused.
+#'   See the section on sought values that match no catch species.
 #' @return A \code{data.frame} with class
 #'   \code{c("creel_summary_cws_rates", "data.frame")} and columns:
 #'   grouping columns (if any), \code{N} (integer, interviews per group that
@@ -1274,10 +1310,12 @@ summarize_by_trip_length <- function(design) {
 #'
 #' @family "Reporting & Diagnostics"
 #' @export
-summarize_cws_rates <- function(design, by = NULL, conf_level = 0.95) {
+summarize_cws_rates <- function(design, by = NULL, conf_level = 0.95,
+                                sought_species = NULL) {
   summarize_sought_rates(
     design, rlang::enquo(by), "caught", "creel_summary_cws_rates", conf_level,
-    call = rlang::caller_env(), fn_env = rlang::current_env()
+    call = rlang::caller_env(), fn_env = rlang::current_env(),
+    sought_species = sought_species
   )
 }
 
@@ -1301,15 +1339,24 @@ summarize_cws_rates <- function(design, by = NULL, conf_level = 0.95) {
 # is unrecorded matches nothing here; summarize_rate_by_group() counts it in
 # `n_unknown_target` (GH #336). `uid_col` names the interviews' key and
 # `catch_uid_col` the catch table's; add_catch() lets the two differ.
+#
+# `sought_map` (from resolve_sought_species()) names the catch species each
+# sought value covers: itself by default, or a declared group. A group's count
+# is the per-interview sum over its species, each formed by the add_catch()
+# rule on its own (GH #723).
 #' @noRd
 sought_target_counts <- function(interviews, catch_data, catch_type_val, uid_col,
                                  species_col, type_col, count_col, ss_col,
-                                 catch_uid_col = uid_col) {
+                                 catch_uid_col = uid_col, sought_map = NULL) {
   sought <- as.character(interviews[[ss_col]])
   sought_vals <- unique(sought[!is.na(sought)])
+  if (is.null(sought_map)) {
+    sought_map <- stats::setNames(as.list(sought_vals), sought_vals)
+  }
   parts <- lapply(sought_vals, function(sp) {
-    counts <- species_counts_per_interview( # nolint: object_usage_linter
-      catch_data, sp, catch_type_val,
+    # By position: `[[` on a name cannot find an empty-string label.
+    counts <- sought_value_counts(
+      catch_data, sought_map[[match(sp, names(sought_map))]], catch_type_val,
       uid_col = catch_uid_col, species_col = species_col,
       type_col = type_col, count_col = count_col
     )
@@ -1322,6 +1369,91 @@ sought_target_counts <- function(interviews, catch_data, catch_type_val, uid_col
   }
   names(agg) <- c(".uid", ".target_count")
   agg
+}
+
+# Per-interview count of one fate summed over the catch species a sought value
+# covers. One species is species_counts_per_interview() unchanged; a group sums
+# its members per interview, after each member's own caught/derived rule.
+#' @noRd
+sought_value_counts <- function(catch_data, species_vals, catch_type_val,
+                                uid_col, species_col, type_col, count_col) {
+  per_species <- lapply(species_vals, function(sp) {
+    species_counts_per_interview( # nolint: object_usage_linter
+      catch_data, sp, catch_type_val,
+      uid_col = uid_col, species_col = species_col,
+      type_col = type_col, count_col = count_col
+    )
+  })
+  counts <- do.call(rbind, per_species)
+  if (length(species_vals) == 1L || nrow(counts) == 0L) {
+    return(counts)
+  }
+  agg <- stats::aggregate(counts$count, by = list(uid = counts$uid), FUN = sum)
+  names(agg) <- c("uid", "count")
+  agg
+}
+
+# Which catch species each recorded sought value covers -- and a refusal for
+# any value nothing can be said about (GH #723).
+#
+# A sought value that no catch row carries, of any fate, is one of two things
+# the catch table cannot tell apart: a label that can never match ("sunfish
+# spp.", "anything", a "Walleye"/"walleye" split), whose while-sought rate is
+# undefined, or a real species no party caught, whose rate is a true zero. The
+# join used to fill both with 0, so a group target read as a precise zero with
+# SE 0. Reporting NA instead would wipe out the true zeros, so neither default
+# is safe: the user declares each such value in `sought_species`, mapping a
+# group to its species or a species to itself to confirm the zero.
+#
+# Checked against every fate, not the one being summarised: a walleye party
+# that caught walleye but harvested none has a real HWS of zero.
+#' @noRd
+resolve_sought_species <- function(sought_species, sought, catch_species, call) {
+  sought_vals <- unique(as.character(sought[!is.na(sought)]))
+  if (!is.null(sought_species)) {
+    keys <- names(sought_species)
+    ok_values <- vapply(sought_species, function(v) {
+      is.character(v) && length(v) > 0L && !anyNA(v) && all(nzchar(v)) &&
+        anyDuplicated(v) == 0L
+    }, logical(1))
+    well_formed <- is.list(sought_species) && !is.null(keys) && all(nzchar(keys)) &&
+      anyDuplicated(keys) == 0L && all(ok_values)
+    if (!well_formed) {
+      creel_abort(c(
+        "{.arg sought_species} must be a named list of character vectors.",
+        "x" = "Each element must name each catch species once, with no {.code NA}:
+               a repeated species would be counted twice.",
+        "i" = "Each name is a sought value; each element the catch species it covers,
+               e.g. {.code list(`sunfish spp.` = c(\"bluegill\", \"pumpkinseed\"))}."
+      ), class = "creel_error_invalid_input", call = call)
+    }
+    stray <- setdiff(keys, sought_vals)
+    if (length(stray) > 0L) {
+      creel_abort(c(
+        "{.arg sought_species} names {length(stray)} value{?s} no interview sought.",
+        "x" = "Not a sought value: {.val {stray}}.",
+        "i" = "Names must match the {.field species_sought} values exactly."
+      ), class = "creel_error_invalid_input", call = call)
+    }
+  }
+  catch_vals <- unique(as.character(catch_species[!is.na(catch_species)]))
+  unmatched <- setdiff(sought_vals, c(catch_vals, names(sought_species)))
+  if (length(unmatched) > 0L) {
+    creel_abort(c(
+      "{length(unmatched)} sought value{?s} match{?es/} no species in the catch table.",
+      "x" = "Unmatched: {.val {unmatched}}.",
+      "i" = "A group label covers no species until it is mapped to them; a real
+             species nobody caught is a true zero. The catch table cannot tell the
+             two apart.",
+      "i" = "Declare each in {.arg sought_species}: a group as
+             {.code `sunfish spp.` = c(\"bluegill\", \"pumpkinseed\")}, a species
+             nobody caught as {.code muskellunge = \"muskellunge\"}. A target that
+             is really unknown belongs as {.code NA} in the interview data."
+    ), class = "creel_error_sought_unmatched", call = call)
+  }
+  sought_map <- stats::setNames(as.list(sought_vals), sought_vals)
+  sought_map[match(names(sought_species), sought_vals)] <- sought_species
+  sought_map
 }
 
 # Turn per-interview target counts into a grouped rate table. Shared by
@@ -1571,6 +1703,8 @@ summarize_rate_by_group <- function(interviews, agg, uid_col, ss_col, ae_col,
 #' @param conf_level Numeric confidence level for the t-interval.
 #'   Default 0.95.
 #'
+#' @inheritParams summarize_cws_rates
+#' @inheritSection summarize_cws_rates Sought values that match no catch species
 #' @return A \code{data.frame} with class
 #'   \code{c("creel_summary_hws_rates", "data.frame")} and columns:
 #'   grouping columns (if any), \code{N} (integer, interviews per group that
@@ -1603,10 +1737,12 @@ summarize_rate_by_group <- function(interviews, agg, uid_col, ss_col, ae_col,
 #'
 #' @family "Reporting & Diagnostics"
 #' @export
-summarize_hws_rates <- function(design, by = NULL, conf_level = 0.95) {
+summarize_hws_rates <- function(design, by = NULL, conf_level = 0.95,
+                                sought_species = NULL) {
   summarize_sought_rates(
     design, rlang::enquo(by), "harvested", "creel_summary_hws_rates", conf_level,
-    call = rlang::caller_env(), fn_env = rlang::current_env()
+    call = rlang::caller_env(), fn_env = rlang::current_env(),
+    sought_species = sought_species
   )
 }
 
@@ -1641,6 +1777,7 @@ summarize_hws_rates <- function(design, by = NULL, conf_level = 0.95) {
 #' @inheritParams summarize_hws_rates
 #' @inheritSection summarize_hws_rates Unrecorded grouping values
 #' @inheritSection summarize_hws_rates Interviews with an unrecorded sought species
+#' @inheritSection summarize_cws_rates Sought values that match no catch species
 #'
 #' @return A \code{data.frame} with class
 #'   \code{c("creel_summary_rws_rates", "data.frame")} and the same columns as
@@ -1666,10 +1803,12 @@ summarize_hws_rates <- function(design, by = NULL, conf_level = 0.95) {
 #'
 #' @family "Reporting & Diagnostics"
 #' @export
-summarize_rws_rates <- function(design, by = NULL, conf_level = 0.95) {
+summarize_rws_rates <- function(design, by = NULL, conf_level = 0.95,
+                                sought_species = NULL) {
   summarize_sought_rates(
     design, rlang::enquo(by), "released", "creel_summary_rws_rates", conf_level,
-    call = rlang::caller_env(), fn_env = rlang::current_env()
+    call = rlang::caller_env(), fn_env = rlang::current_env(),
+    sought_species = sought_species
   )
 }
 
@@ -1680,7 +1819,7 @@ summarize_rws_rates <- function(design, by = NULL, conf_level = 0.95) {
 # function's (so a guard names summarize_cws_rates(), not this helper).
 #' @noRd
 summarize_sought_rates <- function(design, by_quo, catch_type_val, cls, conf_level,
-                                   call, fn_env) {
+                                   call, fn_env, sought_species = NULL) {
   # Guard 1: type check
   if (!inherits(design, "creel_design")) {
     creel_abort(c(
@@ -1753,10 +1892,16 @@ summarize_sought_rates <- function(design, by_quo, catch_type_val, cls, conf_lev
   }
 
   # Step 2: each interview's count of the species it sought, of this fate.
+  # Every sought value must name a catch species or be declared (GH #723).
+  sought_map <- resolve_sought_species(
+    sought_species, interviews[[ss_col]], catch_data[[species_col]],
+    call = fn_env
+  )
   agg <- sought_target_counts( # nolint: object_usage_linter
     interviews, catch_data, catch_type_val,
     uid_col = uid_col, species_col = species_col, type_col = type_col,
-    count_col = count_col, ss_col = ss_col, catch_uid_col = design$catch_uid_col
+    count_col = count_col, ss_col = ss_col, catch_uid_col = design$catch_uid_col,
+    sought_map = sought_map
   )
 
   # Steps 3-7 are identical for CWS and HWS -- the only difference between the

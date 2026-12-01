@@ -4,12 +4,19 @@
 \alias{summarize_successful_parties}
 \title{Tabulate successful parties by angler type and species sought}
 \usage{
-summarize_successful_parties(design)
+summarize_successful_parties(design, sought_species = NULL)
 }
 \arguments{
 \item{design}{A \code{creel_design} object with interviews attached
 (including \code{angler_type} and \code{species_sought} columns) and
 catch data attached via \code{\link{add_catch}}.}
+
+\item{sought_species}{Optional named list declaring \code{species_sought}
+values that match no species in the catch table. Each name is a sought
+value; each element is a character vector of the catch species it covers,
+e.g. \code{list(`sunfish spp.` = c("bluegill", "pumpkinseed"),
+  muskellunge = "muskellunge")}. A name that no interview sought is refused.
+See the section on sought values that match no catch species.}
 }
 \value{
 A \code{data.frame} with class
@@ -51,7 +58,30 @@ determinable}: those rows report \code{NA} for \code{N_successful} and
 An unrecorded \emph{angler type} leaves success perfectly determinable --
 only the reporting group is unknown -- so those rows carry real counts. So
 does a sought species genuinely \emph{recorded} as \code{"Unknown"}: that is
-a real answer, not a missing one, and it keeps its own counts.
+a real answer, not a missing one, and it keeps its own counts -- provided it
+matches a catch species or is declared in \code{sought_species} (see below).
+}
+
+\section{Sought values that match no catch species}{
+
+A recorded \code{species_sought} value that no row of the catch table
+carries, of any fate, is \strong{refused}
+(\code{creel_error_sought_unmatched}), naming the values. Such a value is
+one of two things the catch table cannot tell apart: a label that can never
+match (\code{"sunfish spp."}, \code{"anything"}, a \code{"Walleye"} /
+\code{"walleye"} spelling split), whose while-sought quantity is undefined,
+or a real species that no party caught, a true zero. Both used to be
+filled with zero, so a group target's parties read as catching none of it (a
+while-sought rate of exactly \code{0} with SE \code{0}, and no successful
+party); reporting \code{NA} instead would erase the true zeros.
+
+Declare each value in \code{sought_species}: map a group to the species it
+covers (each named once), whose counts are then summed per interview, or
+map a species to itself to confirm that nobody caught it. A target that is
+genuinely unknown
+belongs as \code{NA} in the interview data, where it is excluded and
+counted. The check uses every catch fate, so a party that caught its target
+but harvested none still has a real harvest rate of zero.
 }
 
 \examples{

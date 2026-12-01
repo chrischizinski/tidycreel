@@ -40,6 +40,12 @@ interviews <- example_interviews
 catch <- example_catch
 lengths <- example_lengths
 
+# Sought values that match no catch species (group labels such as
+# "sunfish spp.", or a species nobody caught) must be declared, or the
+# while-sought tables stop with the unmatched values named. For example:
+# sought_species <- list(`sunfish spp.` = c("bluegill", "pumpkinseed"))
+sought_species <- NULL
+
 design <- creel_design(calendar, date = date, strata = day_type)
 design <- add_counts(design, counts)
 design <- add_interviews(
@@ -107,7 +113,14 @@ maybe <- function(expr, required = character()) {
   if (length(required) > 0L && !all(required %in% names(design$interviews))) {
     return(NULL)
   }
-  tryCatch(expr, error = function(e) NULL)
+  # An undeclared sought value is a decision for the analyst, not a missing
+  # input, so it stops the report rather than dropping the table silently.
+  # One handler: tryCatch() nests several with the last outermost, so an
+  # `error` handler beside this one would swallow the re-raised refusal.
+  tryCatch(expr, error = function(e) {
+    if (inherits(e, "creel_error_sought_unmatched")) stop(e)
+    NULL
+  })
 }
 
 validation <- validation_report(
@@ -125,23 +138,23 @@ species_sought_summary <- maybe(
 )
 trip_length_summary <- maybe(summarize_by_trip_length(design), required = "trip_duration")
 successful_parties_summary <- maybe(
-  summarize_successful_parties(design),
+  summarize_successful_parties(design, sought_species = sought_species),
   required = c("angler_type", "species_sought")
 )
 cws_month_species_summary <- maybe(
-  summarize_cws_rates(design, by = c(month, species_sought)),
+  summarize_cws_rates(design, by = c(month, species_sought), sought_species = sought_species),
   required = "species_sought"
 )
 cws_group_summary <- maybe(
-  summarize_cws_rates(design, by = c(month, angler_type, species_sought)),
+  summarize_cws_rates(design, by = c(month, angler_type, species_sought), sought_species = sought_species),
   required = c("angler_type", "species_sought")
 )
 hws_month_species_summary <- maybe(
-  summarize_hws_rates(design, by = c(month, species_sought)),
+  summarize_hws_rates(design, by = c(month, species_sought), sought_species = sought_species),
   required = "species_sought"
 )
 hws_group_summary <- maybe(
-  summarize_hws_rates(design, by = c(month, angler_type, species_sought)),
+  summarize_hws_rates(design, by = c(month, angler_type, species_sought), sought_species = sought_species),
   required = c("angler_type", "species_sought")
 )
 length_catch_summary <- maybe(

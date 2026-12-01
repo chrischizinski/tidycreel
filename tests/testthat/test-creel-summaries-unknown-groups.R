@@ -214,8 +214,13 @@ test_that("a real category named \"Unknown\" keeps its real counts (UNK-12)", {
       species = species, count = count, catch_type = catch_type
     )
   }))
-  result <- summarize_successful_parties(d)
+  # The relabelled "Unknown" names no catch species, so undeclared it is refused
+  # (GH #723) -- before #723 these parties were scored 0 successes, which this
+  # test then passed on. Declared, the label must still keep real counts.
+  expect_error(summarize_successful_parties(d), class = "creel_error_sought_unmatched")
+  result <- summarize_successful_parties(d, sought_species = list(Unknown = "panfish"))
   unknown_rows <- result[result$species_sought == "Unknown", ]
+  expect_equal(sum(unknown_rows$N_successful), 3L)
   expect_gt(nrow(unknown_rows), 0L)
   expect_false(any(is.na(unknown_rows$N_successful)))
   expect_equal(sum(result$N_total), nrow(iv))
