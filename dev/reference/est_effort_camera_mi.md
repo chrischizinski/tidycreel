@@ -51,7 +51,11 @@ A `creel_estimates` object with `method = "camera_mi"`. Its
 `se_components` names the two halves of the pooled variance as
 `within_imputation` and `between_imputation`, so a reader can see how
 much of the uncertainty came from imputing. The per-imputation results
-are attached as `attr(result, "imputations")`.
+are attached as `attr(result, "imputations")`. `effort_target` is
+`"sampled_days"`, and the result's `design` carries the observed
+(non-imputed) count rows, which every completed series shares, so
+[`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
+can check them.
 
 ## Details
 
@@ -144,6 +148,7 @@ est_effort_camera_mi(design, imps, interviews = ints, n_anglers = "party_size")
 #> Method: camera_mi
 #> Variance: rubin
 #> Confidence level: 95%
+#> Effort target: sampled_days
 #> Unit: angler-hours
 #> within_imputation: 22.96 (included in se)
 #> between_imputation: 1.73 (included in se)

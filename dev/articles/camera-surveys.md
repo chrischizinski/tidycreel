@@ -260,6 +260,7 @@ print(effort_counter)
 #> Method: camera_ratio
 #> Variance: Taylor linearization
 #> Confidence level: 95%
+#> Effort target: sampled_days
 #> Unit: angler-hours
 #> Count-sampling SE: 4.277 (included in se)
 #> Calibration SE: 11.71 (included in se)
@@ -397,6 +398,7 @@ print(effort_ie)
 #> Method: camera_ratio
 #> Variance: Taylor linearization
 #> Confidence level: 95%
+#> Effort target: sampled_days
 #> Unit: angler-hours
 #> Count-sampling SE: 5.41 (known, but se is `NA`)
 #> Calibration SE: NA (unknown, so se is `NA`)
@@ -536,11 +538,12 @@ unit as columns, and plots with its confidence interval:
 ``` r
 
 tibble::as_tibble(effort_counter)
-#> # A tibble: 1 × 12
+#> # A tibble: 1 × 13
 #>   estimate    se se_between se_within ci_lower ci_upper     n se_basis    method
 #>      <dbl> <dbl>      <dbl>     <dbl>    <dbl>    <dbl> <int> <chr>       <chr> 
 #> 1     111.  12.5       12.5         0     81.4     140.     9 between_da… camer…
-#> # ℹ 3 more variables: variance_method <chr>, conf_level <dbl>, unit <chr>
+#> # ℹ 4 more variables: variance_method <chr>, conf_level <dbl>,
+#> #   effort_target <chr>, unit <chr>
 
 ggplot2::autoplot(effort_counter)
 ```

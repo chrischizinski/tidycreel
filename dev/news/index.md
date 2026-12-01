@@ -1026,6 +1026,29 @@
 ### New features
 
 - [`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
+  and
+  [`compare_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/compare_estimates.md)
+  accept camera effort from
+  [`est_effort_camera()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera.md)
+  and
+  [`est_effort_camera_mi()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera_mi.md)
+  ([\#716](https://github.com/chrischizinski/tidycreel/issues/716)). It
+  was refused because the estimate kept nothing its independence could
+  be checked against. Two parts estimated from the same counts are
+  refused (`creel_error_combine_shared_counts`), as are two whose
+  calibration ratio for any stratum came from the same paired interview
+  days (`creel_error_combine_shared_camera_calibration`). A calibration
+  that only partly overlaps another is not detected. The imputation
+  result’s `design` now carries the observed count rows, which every
+  completed series shares, so two imputation runs of one count series
+  are caught too. Combining camera effort with ground effort needs the
+  same unit and target, as for any effort. Calibrated camera effort is
+  refused beside bus-route or ice effort, or effort expanded by an
+  estimated party size, whose interviews cannot be checked against the
+  calibration’s, and camera estimates saved before this change must be
+  re-estimated.
+
+- [`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
   sums totals from independently sampled surveys – two lakes, two
   seasons, day and night shifts run as separate designs – and
   [`compare_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/compare_estimates.md)
@@ -1039,10 +1062,11 @@
   (from the new `x$provenance`); different quantity, effort target,
   unit, grouping or confidence level; an unknown unit; and, with `by`, a
   group missing from one part (absent is unknown, not zero). Rates can
-  be compared but not summed. Sectioned, camera, angler-trip and
-  mark-recapture estimates are refused for now: they do not keep the
-  data their independence would be checked against. A partial overlap of
-  interview or count rows raises
+  be compared but not summed. Sectioned, angler-trip and mark-recapture
+  estimates are refused for now: they do not keep the data their
+  independence would be checked against. (Camera effort was too, until
+  [\#716](https://github.com/chrischizinski/tidycreel/issues/716).) A
+  partial overlap of interview or count rows raises
   `creel_warning_combine_partial_overlap`.
 
 - [`check_interview_coverage()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_coverage.md)
@@ -2064,6 +2088,20 @@
   package’s own error.
 
 ### Bug fixes
+
+- [`est_effort_camera()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera.md)
+  and
+  [`est_effort_camera_mi()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera_mi.md)
+  record `effort_target = "sampled_days"`, which is what every camera
+  path sums over
+  ([\#716](https://github.com/chrischizinski/tidycreel/issues/716)). The
+  target was `NULL`, so [`print()`](https://rdrr.io/r/base/print.html),
+  `as_tibble()`,
+  [`write_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/write_estimates.md)
+  and
+  [`autoplot()`](https://ggplot2.tidyverse.org/reference/autoplot.html)
+  showed no target for camera effort. Estimates and standard errors are
+  unchanged.
 
 - [`estimate_total_catch()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_total_catch.md),
   [`estimate_total_harvest()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_total_harvest.md)

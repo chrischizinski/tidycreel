@@ -170,7 +170,11 @@ ratio's variance. Prefer it whenever interview data exist.</p></dd>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A <code>creel_estimates</code> object with columns <code>estimate</code>, <code>se</code>,
-<code>se_between</code>, <code>se_within</code>, <code>ci_lower</code>, <code>ci_upper</code>, <code>n</code>.</p>
+<code>se_between</code>, <code>se_within</code>, <code>ci_lower</code>, <code>ci_upper</code>, <code>n</code>. Its
+<code>effort_target</code> is <code>"sampled_days"</code>: the counts are summed over the days
+the camera recorded, not expanded to a season. On the calibration path
+its <code>provenance</code> stamps the interviews each stratum's ratio was estimated
+from, so <code><a href="combine_estimates.html">combine_estimates()</a></code> can refuse two estimates that share them.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -355,6 +359,7 @@ and challenges. Fish and Fisheries 21:204-215.
 <span class="r-out co"><span class="r-pr">#&gt;</span> Method: camera_ratio</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Variance: Taylor linearization</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Confidence level: 95%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Effort target: sampled_days</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Count-sampling SE: 4.277 (included in <span style="color: #00BB00;">se</span>)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Calibration SE: 11.71 (included in <span style="color: #00BB00;">se</span>)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
@@ -374,6 +379,7 @@ and challenges. Fish and Fisheries 21:204-215.
 <span class="r-out co"><span class="r-pr">#&gt;</span> Method: camera_ratio</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Variance: Taylor linearization</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Confidence level: 95%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Effort target: sampled_days</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Unit: angler-hours</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Count-sampling SE: 8.555 (included in <span style="color: #00BB00;">se</span>)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Calibration SE: 23.41 (included in <span style="color: #00BB00;">se</span>)</span>

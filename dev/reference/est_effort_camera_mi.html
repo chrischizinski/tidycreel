@@ -141,7 +141,10 @@ set at a time.</p></dd>
 <code>se_components</code> names the two halves of the pooled variance as
 <code>within_imputation</code> and <code>between_imputation</code>, so a reader can see how much
 of the uncertainty came from imputing. The per-imputation results are
-attached as <code>attr(result, "imputations")</code>.</p>
+attached as <code>attr(result, "imputations")</code>. <code>effort_target</code> is
+<code>"sampled_days"</code>, and the result's <code>design</code> carries the observed
+(non-imputed) count rows, which every completed series shares, so
+<code><a href="combine_estimates.html">combine_estimates()</a></code> can check them.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -231,6 +234,7 @@ fishing surveys. ICES Journal of Marine Science 77(7-8):2984-2994.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Method: camera_mi</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Variance: rubin</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Confidence level: 95%</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Effort target: sampled_days</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Unit: angler-hours</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> within_imputation: 22.96 (included in <span style="color: #00BB00;">se</span>)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> between_imputation: 1.73 (included in <span style="color: #00BB00;">se</span>)</span>

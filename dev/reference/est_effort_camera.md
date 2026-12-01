@@ -97,7 +97,13 @@ est_effort_camera(
 ## Value
 
 A `creel_estimates` object with columns `estimate`, `se`, `se_between`,
-`se_within`, `ci_lower`, `ci_upper`, `n`.
+`se_within`, `ci_lower`, `ci_upper`, `n`. Its `effort_target` is
+`"sampled_days"`: the counts are summed over the days the camera
+recorded, not expanded to a season. On the calibration path its
+`provenance` stamps the interviews each stratum's ratio was estimated
+from, so
+[`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
+can refuse two estimates that share them.
 
 ## Details
 
@@ -290,6 +296,7 @@ print(est)
 #> Method: camera_ratio
 #> Variance: Taylor linearization
 #> Confidence level: 95%
+#> Effort target: sampled_days
 #> Count-sampling SE: 4.277 (included in se)
 #> Calibration SE: 11.71 (included in se)
 #> 
@@ -309,6 +316,7 @@ print(est_ah)
 #> Method: camera_ratio
 #> Variance: Taylor linearization
 #> Confidence level: 95%
+#> Effort target: sampled_days
 #> Unit: angler-hours
 #> Count-sampling SE: 8.555 (included in se)
 #> Calibration SE: 23.41 (included in se)
