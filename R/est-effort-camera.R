@@ -108,7 +108,11 @@
 #' @param conf_level Numeric confidence level. Default `0.95`.
 #'
 #' @return A `creel_estimates` object with columns `estimate`, `se`,
-#'   `se_between`, `se_within`, `ci_lower`, `ci_upper`, `n`.
+#'   `se_between`, `se_within`, `ci_lower`, `ci_upper`, `n`. Its
+#'   `effort_target` is `"sampled_days"`: the counts are summed over the days
+#'   the camera recorded, not expanded to a season. On the calibration path
+#'   its `provenance` stamps the interviews each stratum's ratio was estimated
+#'   from, so [combine_estimates()] can refuse two estimates that share them.
 #'
 #' @section Where the calibration estimator comes from:
 #'

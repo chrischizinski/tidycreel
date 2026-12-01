@@ -783,6 +783,19 @@
 
 ## New features
 
+* `combine_estimates()` and `compare_estimates()` accept camera effort from
+  `est_effort_camera()` and `est_effort_camera_mi()` (#716). It was refused
+  because the estimate kept nothing its independence could be checked
+  against. Two parts estimated from the same counts are refused
+  (`creel_error_combine_shared_counts`), as are two whose calibration ratio
+  for any stratum came from the same paired interview days
+  (`creel_error_combine_shared_camera_calibration`). A calibration that only
+  partly overlaps another is not detected. The imputation result's `design`
+  now carries the observed count rows, which every completed series shares,
+  so two imputation runs of one count series are caught too. Combining camera
+  effort with ground effort needs the same unit and target, as for any
+  effort.
+
 * `combine_estimates()` sums totals from independently sampled surveys --
   two lakes, two seasons, day and night shifts run as separate designs --
   and `compare_estimates()` gives the difference of two estimates with a
@@ -1525,6 +1538,12 @@
   bounds", and an unparseable label now gets the package's own error.
 
 ## Bug fixes
+
+* `est_effort_camera()` and `est_effort_camera_mi()` record
+  `effort_target = "sampled_days"`, which is what every camera path sums
+  over (#716). The target was `NULL`, so `print()`, `tidy()`,
+  `write_estimates()` and `autoplot()` showed no target for camera effort.
+  Estimates and standard errors are unchanged.
 
 * `estimate_total_catch()`, `estimate_total_harvest()` and
   `estimate_total_release()` on a sectioned design with `by` ignored

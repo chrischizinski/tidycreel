@@ -58,7 +58,10 @@
 #'   `se_components` names the two halves of the pooled variance as
 #'   `within_imputation` and `between_imputation`, so a reader can see how much
 #'   of the uncertainty came from imputing. The per-imputation results are
-#'   attached as `attr(result, "imputations")`.
+#'   attached as `attr(result, "imputations")`. `effort_target` is
+#'   `"sampled_days"`, and the result's `design` carries the observed
+#'   (non-imputed) count rows, which every completed series shares, so
+#'   [combine_estimates()] can check them.
 #'
 #' @references
 #'   Afrifa-Yamoah, E., Taylor, S.M., Fisher, A., and Mueller, U. 2020.
