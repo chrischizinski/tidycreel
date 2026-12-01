@@ -12,7 +12,7 @@ sought combination.
 ## Usage
 
 ``` r
-summarize_successful_parties(design)
+summarize_successful_parties(design, sought_species = NULL)
 ```
 
 ## Arguments
@@ -23,6 +23,15 @@ summarize_successful_parties(design)
   `angler_type` and `species_sought` columns) and catch data attached
   via
   [`add_catch`](https://chrischizinski.com/tidycreel/dev/reference/add_catch.md).
+
+- sought_species:
+
+  Optional named list declaring `species_sought` values that match no
+  species in the catch table. Each name is a sought value; each element
+  is a character vector of the catch species it covers, e.g.
+  `` list(`sunfish spp.` = c("bluegill", "pumpkinseed"), muskellunge = "muskellunge") ``.
+  A name that no interview sought is refused. See the section on sought
+  values that match no catch species.
 
 ## Value
 
@@ -61,7 +70,29 @@ never `0`, which would assert that the parties failed. An unrecorded
 *angler type* leaves success perfectly determinable – only the reporting
 group is unknown – so those rows carry real counts. So does a sought
 species genuinely *recorded* as `"Unknown"`: that is a real answer, not
-a missing one, and it keeps its own counts.
+a missing one, and it keeps its own counts – provided it matches a catch
+species or is declared in `sought_species` (see below).
+
+## Sought values that match no catch species
+
+A recorded `species_sought` value that no row of the catch table
+carries, of any fate, is **refused** (`creel_error_sought_unmatched`),
+naming the values. Such a value is one of two things the catch table
+cannot tell apart: a label that can never match (`"sunfish spp."`,
+`"anything"`, a `"Walleye"` / `"walleye"` spelling split), whose
+while-sought quantity is undefined, or a real species that no party
+caught, a true zero. Both used to be filled with zero, so a group
+target's parties read as catching none of it (a while-sought rate of
+exactly `0` with SE `0`, and no successful party); reporting `NA`
+instead would erase the true zeros.
+
+Declare each value in `sought_species`: map a group to the species it
+covers (each named once), whose counts are then summed per interview, or
+map a species to itself to confirm that nobody caught it. A target that
+is genuinely unknown belongs as `NA` in the interview data, where it is
+excluded and counted. The check uses every catch fate, so a party that
+caught its target but harvested none still has a real harvest rate of
+zero.
 
 ## See also
 

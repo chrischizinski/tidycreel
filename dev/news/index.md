@@ -12,6 +12,24 @@
 
 ### Breaking changes
 
+- [`summarize_cws_rates()`](https://chrischizinski.com/tidycreel/dev/reference/summarize_cws_rates.md),
+  [`summarize_hws_rates()`](https://chrischizinski.com/tidycreel/dev/reference/summarize_hws_rates.md),
+  [`summarize_rws_rates()`](https://chrischizinski.com/tidycreel/dev/reference/summarize_rws_rates.md)
+  and
+  [`summarize_successful_parties()`](https://chrischizinski.com/tidycreel/dev/reference/summarize_successful_parties.md)
+  refuse a recorded `species_sought` value that no catch row carries, of
+  any fate (`creel_error_sought_unmatched`), naming it
+  ([\#723](https://github.com/chrischizinski/tidycreel/issues/723)).
+  Such a value was filled with zero, so a group target like
+  `"sunfish spp."` read as a rate of exactly 0 with SE 0, and its
+  parties as never successful. The catch table cannot tell a label that
+  never matches from a real species nobody caught, so declare each in
+  the new `sought_species` argument: a group maps to its species
+  (`` `sunfish spp.` = c("bluegill", "pumpkinseed") ``, counts summed
+  per interview), a species nobody caught maps to itself
+  (`muskellunge = "muskellunge"`). Data where every sought value appears
+  in the catch table are unchanged.
+
 - [`standardize_species()`](https://chrischizinski.com/tidycreel/dev/reference/standardize_species.md):
   `custom_codes` now override the built-in table, as their documentation
   always said, instead of only filling names the table missed

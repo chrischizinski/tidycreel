@@ -93,7 +93,7 @@ type x species sought combination.</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">summarize_successful_parties</span><span class="op">(</span><span class="va">design</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">summarize_successful_parties</span><span class="op">(</span><span class="va">design</span>, sought_species <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -104,6 +104,15 @@ type x species sought combination.</p>
 <dd><p>A <code>creel_design</code> object with interviews attached
 (including <code>angler_type</code> and <code>species_sought</code> columns) and
 catch data attached via <code><a href="add_catch.html">add_catch</a></code>.</p></dd>
+
+
+<dt id="arg-sought-species">sought_species<a class="anchor" aria-label="anchor" href="#arg-sought-species"></a></dt>
+<dd><p>Optional named list declaring <code>species_sought</code>
+values that match no species in the catch table. Each name is a sought
+value; each element is a character vector of the catch species it covers,
+e.g. <code>list(`sunfish spp.` = c("bluegill", "pumpkinseed"),
+  muskellunge = "muskellunge")</code>. A name that no interview sought is refused.
+See the section on sought values that match no catch species.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -140,7 +149,30 @@ determinable</strong>: those rows report <code>NA</code> for <code>N_successful<
 An unrecorded <em>angler type</em> leaves success perfectly determinable –
 only the reporting group is unknown – so those rows carry real counts. So
 does a sought species genuinely <em>recorded</em> as <code>"Unknown"</code>: that is
-a real answer, not a missing one, and it keeps its own counts.</p>
+a real answer, not a missing one, and it keeps its own counts – provided it
+matches a catch species or is declared in <code>sought_species</code> (see below).</p>
+    </div>
+    <div class="section level2">
+    <h2 id="sought-values-that-match-no-catch-species">Sought values that match no catch species<a class="anchor" aria-label="anchor" href="#sought-values-that-match-no-catch-species"></a></h2>
+
+
+<p>A recorded <code>species_sought</code> value that no row of the catch table
+carries, of any fate, is <strong>refused</strong>
+(<code>creel_error_sought_unmatched</code>), naming the values. Such a value is
+one of two things the catch table cannot tell apart: a label that can never
+match (<code>"sunfish spp."</code>, <code>"anything"</code>, a <code>"Walleye"</code> /
+<code>"walleye"</code> spelling split), whose while-sought quantity is undefined,
+or a real species that no party caught, a true zero. Both used to be
+filled with zero, so a group target's parties read as catching none of it (a
+while-sought rate of exactly <code>0</code> with SE <code>0</code>, and no successful
+party); reporting <code>NA</code> instead would erase the true zeros.</p>
+<p>Declare each value in <code>sought_species</code>: map a group to the species it
+covers (each named once), whose counts are then summed per interview, or
+map a species to itself to confirm that nobody caught it. A target that is
+genuinely unknown
+belongs as <code>NA</code> in the interview data, where it is excluded and
+counted. The check uses every catch fate, so a party that caught its target
+but harvested none still has a real harvest rate of zero.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
