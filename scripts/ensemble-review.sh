@@ -176,9 +176,10 @@ CODEX_MODEL_LABEL="codex-cli"
 # trial 2026-10-06; score it like the rest. agy <= 1.3.0 can die at start-up on
 # "Eligibility check failed: failed to get profile picture: 403" (upstream
 # google-antigravity/antigravity-cli#621); that is reported as DID NOT RUN.
-# gemini-3.1-pro-high was retired by 2026-10-27; `agy models` lists what the
+# gemini-3.1-pro-high was retired by 2026-10-27, and gemini-4-argon-high by
+# 2026-11-30 (argon survives only as an orchestrator); `agy models` lists what the
 # account can use, and AGY_MODEL overrides the default for one run.
-AGY_MODEL_LABEL="agy-${AGY_MODEL:-gemini-4-argon-high}"
+AGY_MODEL_LABEL="agy-${AGY_MODEL:-gemini-4-neon-high}"
 
 key() {
   if [ -n "${OPENROUTER_API_KEY:-}" ]; then
@@ -615,7 +616,7 @@ PYA
   local raw err rc=0
   raw="$(mktemp)"
   err="$(mktemp)"
-  local agy_args=(--print "$prompt" --model "${AGY_MODEL:-gemini-4-argon-high}"
+  local agy_args=(--print "$prompt" --model "${AGY_MODEL:-gemini-4-neon-high}"
                   --print-timeout "${AGY_TIMEOUT:-900}s")
   if [ -n "$timeout_cmd" ]; then
     "$timeout_cmd" "$(( ${AGY_TIMEOUT:-900} + 60 ))" "$agy_bin" "${agy_args[@]}" > "$raw" 2> "$err" || rc=$?

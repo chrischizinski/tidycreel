@@ -27,7 +27,9 @@ services:
       - LC_ALL=C.UTF-8
     command: Rscript -e "devtools::test(stop_on_failure = TRUE)"
 
-  # Service for running R CMD check
+  # Service for running R CMD check. The image has no LaTeX, so --no-manual
+  # stays and this is NOT a submission gate: a manual that does not compile
+  # passes here (GH #358, #707). Run `just check` before submitting.
   tidycreel-check:
     build: .
     volumes:
@@ -38,6 +40,8 @@ services:
       - _R_CHECK_CRAN_INCOMING_REMOTE_=false
       - R_DEFAULT_INTERNET_TIMEOUT=20
       - LC_ALL=C.UTF-8
-    command: Rscript -e "rcmdcheck::rcmdcheck(args = c('--no-manual', '--as-cran'), error_on='error', check_dir='check')"
+    command: >-
+      bash -c "echo \"WARNING: this check skips the PDF manual (no LaTeX in the image). Run 'just check' before submitting.\" &&
+      Rscript -e \"rcmdcheck::rcmdcheck(args = c('--no-manual', '--as-cran'), error_on='error', check_dir='check')\""
 
 volumes: {}
