@@ -37,7 +37,11 @@ site:
     Rscript -e 'pkgdown::build_site()'
 
 # Builds the manual too, for the reason on `check` above (GH #707).
+# pipefail: without it the recipe exits with gemini's status, so a failed check
+# that gemini summarised cleanly reported success.
 check-gemini:
+    #!/usr/bin/env bash
+    set -euo pipefail
     Rscript -e 'rcmdcheck::rcmdcheck(args = "--as-cran", env = c("_R_CHECK_FORCE_SUGGESTS_" = "false"), error_on = "warning")' 2>&1 | gemini -p "summarize errors and warnings only, skip passing checks"
 
 coverage:

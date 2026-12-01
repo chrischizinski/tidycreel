@@ -51,11 +51,12 @@ docker-test: docker-build
 	docker run --rm -v $(PWD):/home/tidycreel tidycreel:latest \
 		bash -c "rm -f .Rprofile && Rscript -e 'devtools::test(stop_on_failure = TRUE)'"
 
-# The image (rocker/r-ver) has no LaTeX, so this check skips the PDF manual and
-# is NOT a submission gate: a manual that does not compile passes here.
+# The image (rocker/r-ver) has no LaTeX, so this check skips the PDF manual (and
+# vignette rebuilds) and is NOT a submission gate: a manual that does not
+# compile passes here.
 # `just check` (or `make check`) on a machine with pdflatex is (GH #707).
 docker-check: docker-build
-	@echo "WARNING: docker-check skips the PDF manual (no LaTeX in the image). Run 'just check' before submitting."
+	@echo "WARNING: docker-check skips the PDF manual (no LaTeX in the image) and vignette rebuilds. Run 'just check' before submitting."
 	docker run --rm -v $(PWD):/home/tidycreel tidycreel:latest \
 		bash -c "rm -f .Rprofile && Rscript -e 'rcmdcheck::rcmdcheck(args = c(\"--no-manual\", \"--no-build-vignettes\", \"--as-cran\"), error_on=\"warning\", check_dir=\"check\")'"
 
@@ -72,7 +73,7 @@ docker-shell: docker-build
 
 # Run full CI pipeline locally
 ci-local: docker-build docker-lint docker-test docker-check
-	@echo "✅ All CI checks passed locally (PDF manual NOT built -- run 'just check' before submitting)."
+	@echo "✅ All CI checks passed locally (PDF manual and vignettes NOT built -- run 'just check' before submitting)."
 
 # Quick local development cycle
 dev-cycle: build test lint
