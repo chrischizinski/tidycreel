@@ -305,4 +305,19 @@ test_that("CEC-13 the same interviews under two party sizes are one calibration"
   expect_identical(a$unit, b$unit)
   expect_setequal(a$provenance$camera_calibration, b$provenance$camera_calibration)
   expect_error(combine_estimates(a, b), class = "creel_error_combine_shared_camera_calibration")
+
+  # An effort column that happens to carry the internal name is overwritten by
+  # the party-size step; the stamp must still see the recorded values.
+  named <- ints
+  names(named)[names(named) == "hours_fished"] <- ".angler_effort"
+  fit_named <- function(counts, n) {
+    suppressWarnings(est_effort_camera(
+      suppressWarnings(add_counts(cec_design(counts), counts)),
+      interviews = named, effort_col = ".angler_effort", n_anglers = n
+    ))
+  }
+  expect_setequal(
+    fit_named(ca, 1)$provenance$camera_calibration,
+    fit_named(cb, 2)$provenance$camera_calibration
+  )
 })

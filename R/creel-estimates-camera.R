@@ -243,11 +243,13 @@ estimate_effort_camera <- function(
         class = "creel_error_camera_duplicate_count_days"
       )
     }
-    # The interviews' own effort column, before any party-size multiplication:
+    # The interviews' own effort values, before any party-size multiplication:
     # the calibration stamp below fingerprints the interviews, and the same
     # interviews calibrated under two party sizes are still the same data
-    # (GH #716).
-    source_effort_col <- effort_col
+    # (GH #716). The values, not the column name: an effort column named
+    # `.angler_effort` is overwritten in place below. compute_angler_effort()
+    # adds a column and keeps the rows, so the values stay aligned by position.
+    source_effort <- as.numeric(interviews[[effort_col]])
     # Finding 22: rho is a ratio of sums, so the counts cancel and the estimate
     # inherits whatever unit `effort_col` holds. Supplying n_anglers makes this
     # function perform the party-size multiplication itself, which is what earns
@@ -419,9 +421,9 @@ estimate_effort_camera <- function(
       # The stratum label is left out, so the same interviews filed under
       # another label still match; the counts are left out because a shared
       # count table is checked on its own, through the design.
-      paired_int <- int_sub[as.character(int_sub[[date_col]]) %in% int_dates_matched, , drop = FALSE]
-      paired_dates <- as.character(paired_int[[date_col]])
-      paired_effort <- as.numeric(paired_int[[source_effort_col]])
+      paired_rows <- as.character(int_sub[[date_col]]) %in% int_dates_matched
+      paired_dates <- as.character(int_sub[[date_col]][paired_rows])
+      paired_effort <- source_effort[interview_keys == s][paired_rows]
       paired_order <- order(paired_dates, paired_effort)
       stamp <- rlang::hash(list(
         "camera_calibration",
