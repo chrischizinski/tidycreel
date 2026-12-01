@@ -45,6 +45,9 @@
 #' partly overlaps another is not detected. For [est_effort_camera_mi()] the
 #' counts compared are the observed rows, which every imputation shares; the
 #' imputed rows differ from run to run by construction and are not compared.
+#' Calibrated camera effort is refused beside bus-route or ice effort, whose
+#' interviews cannot be compared with the camera's calibration interviews, and
+#' camera estimates made before #716 are refused as of unknown provenance.
 #'
 #' Rows are compared by what they record -- date, count, effort, catch,
 #' harvest, time, trip status, as the design maps them -- not by column name.
@@ -377,6 +380,7 @@ check_combinable <- function(parts, op, call = rlang::caller_env()) {
     )
   }
 
+  check_camera_parts(parts, quantity, call)
   check_same_slot(parts, "effort_target", "effort target", "creel_error_combine_target_mismatch", call)
   units <- lapply(parts, `[[`, "unit")
   if (any(vapply(units, function(u) is.null(u) || anyNA(u), logical(1)))) {
@@ -417,6 +421,57 @@ check_combinable <- function(parts, op, call = rlang::caller_env()) {
   check_shared_provenance(parts, call)
   check_shared_rows(parts, combine_data_used(quantity, parts), call)
   quantity
+}
+
+#' Refuse camera parts whose shared data cannot be checked
+#'
+#' Internal (GH #716). Two cases pass every other check unseen:
+#' * A camera estimate made before #716 records no effort target, no
+#'   calibration stamp and -- on the imputation path -- no counts. Its
+#'   calibration would read as absent rather than unknown.
+#' * A calibrated camera part beside interview-based effort (bus-route, ice).
+#'   The camera calibration interviews are an argument, kept only as a stamp,
+#'   so they cannot be compared with the other part's interview rows; the
+#'   same interviews behind both would make the parts dependent.
+#' @keywords internal
+#' @noRd
+check_camera_parts <- function(parts, quantity, call) {
+  methods <- vapply(parts, `[[`, character(1), "method")
+  old <- which(methods %in% c("camera_ratio", "camera_raw", "camera_mi") &
+    vapply(parts, function(p) is.null(p$effort_target), logical(1)))
+  if (length(old) > 0L) {
+    creel_abort( # nolint: object_usage_linter
+      c(
+        "Part{?s} {old} {?is a/are} camera estimate{?s} made before tidycreel recorded camera provenance.",
+        "x" = "Shared counts or calibration interviews cannot be ruled out, and summed variances would understate the SE.",
+        "i" = "Re-estimate with {.fn est_effort_camera} or {.fn est_effort_camera_mi}."
+      ),
+      class = "creel_error_combine_provenance_unknown", call = call
+    )
+  }
+  if (!identical(quantity, "effort")) {
+    return(invisible(NULL))
+  }
+  calibrated <- vapply(parts, function(p) !is.null(part_provenance(p)$camera_calibration), logical(1))
+  interview_effort <- vapply(parts, function(p) {
+    any(vapply(part_designs(p), function(d) isTRUE(d$design_type %in% c("bus_route", "ice")), logical(1)))
+  }, logical(1))
+  if (any(calibrated) && any(interview_effort)) {
+    cam <- which(calibrated) # nolint: object_usage_linter
+    ivw <- which(interview_effort) # nolint: object_usage_linter
+    creel_abort( # nolint: object_usage_linter
+      c(
+        "Camera effort calibrated from interviews cannot be combined with interview-based effort.",
+        # One quantity per string: cli cannot pluralise two in one.
+        "x" = "Part{?s} {cam} {?was/were} calibrated from interviews kept only as a fingerprint.",
+        "x" = "Part{?s} {ivw} {?is/are} estimated from interviews.",
+        "x" = "Whether they are the same interviews cannot be checked.",
+        "i" = "Combine bus-route or ice effort only with parts whose interviews are attached to their design."
+      ),
+      class = "creel_error_combine_unsupported", call = call
+    )
+  }
+  invisible(NULL)
 }
 
 check_same_slot <- function(parts, slot, label, class, call, hint = NULL) {

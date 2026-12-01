@@ -407,15 +407,20 @@ estimate_effort_camera <- function(
       }
 
       # The calibration's identity, for combine_estimates() (GH #716): the
-      # paired days and daily efforts the ratio's error comes from. The stratum
-      # label is left out, so the same interviews filed under another label
-      # still match; the counts are left out because a shared count table is
-      # checked on its own, through the design.
-      paired_order <- order(int_dates_matched)
+      # interview records on the paired days, which the ratio's error comes
+      # from. Records rather than daily sums, so two surveys whose different
+      # trips happen to total the same hours on the same days do not match.
+      # The stratum label is left out, so the same interviews filed under
+      # another label still match; the counts are left out because a shared
+      # count table is checked on its own, through the design.
+      paired_int <- int_sub[as.character(int_sub[[date_col]]) %in% int_dates_matched, , drop = FALSE]
+      paired_dates <- as.character(paired_int[[date_col]])
+      paired_effort <- as.numeric(paired_int[[effort_col]])
+      paired_order <- order(paired_dates, paired_effort)
       stamp <- rlang::hash(list(
         "camera_calibration",
-        int_dates_matched[paired_order],
-        E_d[paired_order]
+        paired_dates[paired_order],
+        paired_effort[paired_order]
       ))
 
       data.frame(
@@ -656,6 +661,12 @@ estimate_effort_camera <- function(
     n = n,
     se_basis = effort_se_basis(design) # nolint: object_usage_linter
   )
+
+  # The column the estimate was computed from. `intercept_col` can override the
+  # design's count column, and combine_estimates() compares count rows on
+  # `count_col`: checking the unused column would pass a shared count series
+  # as independent, and refuse independent ones (GH #716).
+  design$count_col <- count_var
 
   new_creel_estimates( # nolint: object_usage_linter
     # nolint: object_usage_linter

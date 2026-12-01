@@ -32,9 +32,13 @@ cec_counts <- function(seed, n_days = 20L, outage_frac = 0) {
   )
 }
 
-cec_interviews <- function(counts, seed) {
+# `every` = 1 pairs every count day with interviews. Then rho * sum(C) is
+# sum(E) and the counts cancel, so imputed counts cannot move the estimate;
+# a larger `every` leaves unpaired days for them to matter on.
+cec_interviews <- function(counts, seed, every = 1L) {
   set.seed(seed)
   days <- counts[, c("date", "day_type")]
+  days <- days[seq_len(nrow(days)) %% every == 0L, , drop = FALSE]
   do.call(rbind, lapply(seq_len(nrow(days)), function(i) {
     data.frame(
       date = rep(days$date[i], 3L),
@@ -177,13 +181,19 @@ test_that("CEC-06 the imputation path keeps its observed counts, so shared count
   expect_error(combine_estimates(mi, ratio), class = "creel_error_combine_shared_counts")
 
   # Imputation runs of different lakes combine, with Rubin's df carried into
-  # the Satterthwaite df rather than lost.
+  # the Satterthwaite df rather than lost. Interviews on every third day leave
+  # unpaired days, so the imputed counts move the estimate and Rubin's df is
+  # finite -- with every day paired the counts cancel and the df is Inf, which
+  # would let a lost df pass unseen.
   cb <- cec_counts(2L, outage_frac = 0.3)
-  other <- cec_mi(cb, cec_interviews(cb, 44L))
-  both <- combine_estimates(mi, other)
-  expect_equal(both$estimates$estimate, mi$estimates$estimate + other$estimates$estimate)
-  expect_equal(both$estimates$se, sqrt(mi$estimates$se^2 + other$estimates$se^2))
-  expect_false(is.na(both$ci_df))
+  mi2 <- cec_mi(ca, cec_interviews(ca, 11L, every = 3L))
+  other <- cec_mi(cb, cec_interviews(cb, 44L, every = 3L))
+  expect_true(is.finite(mi2$ci_df) && is.finite(other$ci_df))
+  both <- combine_estimates(mi2, other)
+  v <- c(mi2$estimates$se^2, other$estimates$se^2)
+  expect_equal(both$estimates$estimate, mi2$estimates$estimate + other$estimates$estimate)
+  expect_equal(both$estimates$se, sqrt(sum(v)))
+  expect_equal(both$ci_df, sum(v)^2 / sum(v^2 / c(mi2$ci_df, other$ci_df)))
 })
 
 test_that("CEC-07 combining an uncalibrated part gives an unknown SE, never zero", {
@@ -211,4 +221,67 @@ test_that("CEC-08 the imputation path carries its calibration stamp", {
   cb$ingress_count <- ifelse(is.na(ca$ingress_count), 30L, ca$ingress_count + 500L)
   ratio <- cec_ratio(cb, ints)
   expect_error(combine_estimates(mi, ratio), class = "creel_error_combine_shared_camera_calibration")
+})
+
+test_that("CEC-09 camera estimates made before #716 are refused as of unknown provenance", {
+  ca <- cec_counts(1L)
+  cb <- cec_counts(2L)
+  a <- cec_ratio(ca, cec_interviews(ca, 11L))
+  b <- cec_ratio(cb, cec_interviews(cb, 22L))
+  # A saved pre-#716 object: no target and no calibration stamp. Its
+  # calibration would read as absent, not unknown, and pass unchecked.
+  old <- b
+  old$effort_target <- NULL
+  old$provenance$camera_calibration <- NULL
+  expect_error(combine_estimates(a, old), class = "creel_error_combine_provenance_unknown")
+})
+
+test_that("CEC-10 calibrated camera effort is refused beside interview-based effort", {
+  ca <- cec_counts(1L)
+  cam <- cec_ratio(ca, cec_interviews(ca, 11L))
+  # Bus-route effort comes from interviews; the camera's calibration
+  # interviews are kept only as a stamp, so the two cannot be checked for
+  # being the same interviews.
+  d <- build_br_design_for_tests(n_sites = 3, n_days = 6, n_interviews = 30, seed = 1) # nolint: object_usage_linter
+  br <- suppressWarnings(suppressMessages(estimate_effort(d)))
+  expect_error(compare_estimates(cam, br), class = "creel_error_combine_unsupported")
+  expect_error(combine_estimates(br, cam), class = "creel_error_combine_unsupported")
+})
+
+test_that("CEC-11 shared counts are found in the column the estimate used", {
+  ca <- cec_counts(1L)
+  # The same intercept counts on the same days, under default count columns
+  # that differ: the estimates both use `intercept_n`, so they share counts.
+  ca$intercept_n <- ca$ingress_count
+  cb <- ca
+  cb$ingress_count <- ca$ingress_count + 500L
+  fit <- function(counts, seed) {
+    suppressWarnings(est_effort_camera(
+      suppressWarnings(add_counts(cec_design(counts), counts, count_col = "ingress_count")),
+      interviews = cec_interviews(counts, seed), n_anglers = "party_size",
+      intercept_col = "intercept_n"
+    ))
+  }
+  a <- fit(ca, 11L)
+  b <- fit(cb, 22L)
+  expect_identical(a$design$count_col, "intercept_n")
+  expect_error(combine_estimates(a, b), class = "creel_error_combine_shared_counts")
+})
+
+test_that("CEC-12 different trips with the same daily totals are different calibrations", {
+  ca <- cec_counts(1L)
+  days <- ca[, c("date", "day_type")]
+  trips <- function(hours) {
+    do.call(rbind, lapply(seq_len(nrow(days)), function(i) {
+      data.frame(
+        date = days$date[i], day_type = days$day_type[i],
+        hours_fished = hours, party_size = 1L, stringsAsFactors = FALSE
+      )
+    }))
+  }
+  # 1 + 3 and 2 + 2 hours: equal daily sums, so an equal ratio, but other
+  # interviews. A stamp of daily sums would refuse two independent surveys.
+  a <- cec_ratio(ca, trips(c(1, 3)))$provenance$camera_calibration
+  b <- cec_ratio(ca, trips(c(2, 2)))$provenance$camera_calibration
+  expect_length(intersect(a, b), 0L)
 })

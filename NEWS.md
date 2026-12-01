@@ -794,7 +794,9 @@
   now carries the observed count rows, which every completed series shares,
   so two imputation runs of one count series are caught too. Combining camera
   effort with ground effort needs the same unit and target, as for any
-  effort.
+  effort. Calibrated camera effort is refused beside bus-route or ice
+  effort, whose interviews cannot be checked against the calibration's, and
+  camera estimates saved before this change must be re-estimated.
 
 * `combine_estimates()` sums totals from independently sampled surveys --
   two lakes, two seasons, day and night shifts run as separate designs --
@@ -807,9 +809,9 @@
   new `x$provenance`); different quantity, effort target, unit, grouping or
   confidence level; an unknown unit; and, with `by`, a group missing from one
   part (absent is unknown, not zero). Rates can be compared but not summed.
-  Sectioned, camera, angler-trip and mark-recapture estimates are refused for
+  Sectioned, angler-trip and mark-recapture estimates are refused for
   now: they do not keep the data their independence would be checked
-  against.
+  against. (Camera effort was too, until #716.)
   A partial overlap of interview or count rows raises
   `creel_warning_combine_partial_overlap`.
 
@@ -1541,7 +1543,7 @@
 
 * `est_effort_camera()` and `est_effort_camera_mi()` record
   `effort_target = "sampled_days"`, which is what every camera path sums
-  over (#716). The target was `NULL`, so `print()`, `tidy()`,
+  over (#716). The target was `NULL`, so `print()`, `as_tibble()`,
   `write_estimates()` and `autoplot()` showed no target for camera effort.
   Estimates and standard errors are unchanged.
 

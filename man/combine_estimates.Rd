@@ -62,6 +62,9 @@ from the same paired interview days and efforts are refused with
 partly overlaps another is not detected. For \code{\link[=est_effort_camera_mi]{est_effort_camera_mi()}} the
 counts compared are the observed rows, which every imputation shares; the
 imputed rows differ from run to run by construction and are not compared.
+Calibrated camera effort is refused beside bus-route or ice effort, whose
+interviews cannot be compared with the camera's calibration interviews, and
+camera estimates made before #716 are refused as of unknown provenance.
 
 Rows are compared by what they record -- date, count, effort, catch,
 harvest, time, trip status, as the design maps them -- not by column name.

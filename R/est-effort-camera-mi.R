@@ -150,6 +150,9 @@ est_effort_camera_mi <- function(design, imputations, ..., conf_level = 0.95) {
   observed[[".imputed"]] <- NULL
   if (nrow(observed) > 0L) {
     design <- suppressWarnings(add_counts(design, observed))
+    # The column each completed set was estimated from (an `intercept_col`
+    # passed through `...` overrides the design's).
+    design$count_col <- per_imp[[1L]]$design$count_col
   }
   calibration_stamps <- unlist(lapply(per_imp, function(x) x$provenance$camera_calibration))
 
