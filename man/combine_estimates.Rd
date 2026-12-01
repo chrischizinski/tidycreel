@@ -50,11 +50,22 @@ absent group is unknown, not zero: supply a zero row if it is a real zero.
 Overlapping coverage that the data cannot show -- day and night windows
 that overlap, two lakes sharing a section -- is the user's responsibility.
 
-Supported quantities: effort and total catch, harvest and release,
-including per-species tables. Refused, because the estimate does not keep
-the data its independence would be checked against: sectioned estimates,
-camera effort (its calibration interviews are an argument, not part of the
-design), angler trips and mark-recapture harvest.
+Supported quantities: effort (including camera effort) and total catch,
+harvest and release, including per-species tables. Refused, because the
+estimate does not keep the data its independence would be checked against:
+sectioned estimates, angler trips and mark-recapture harvest.
+
+Camera effort (GH #716) is checked on its counts and on its calibration
+interviews. Two parts whose calibration ratio for any stratum was estimated
+from the same paired interview days and efforts are refused with
+\code{creel_error_combine_shared_camera_calibration}; a calibration that only
+partly overlaps another is not detected. For \code{\link[=est_effort_camera_mi]{est_effort_camera_mi()}} the
+counts compared are the observed rows, which every imputation shares; the
+imputed rows differ from run to run by construction and are not compared.
+Calibrated camera effort is refused beside bus-route or ice effort, or
+beside effort expanded by an estimated party size: those interviews cannot
+be compared with the camera's calibration interviews. Camera estimates
+made before #716 are refused as of unknown provenance.
 
 Rows are compared by what they record -- date, count, effort, catch,
 harvest, time, trip status, as the design maps them -- not by column name.

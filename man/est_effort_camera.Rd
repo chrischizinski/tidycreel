@@ -73,7 +73,11 @@ ratio's variance. Prefer it whenever interview data exist.}
 }
 \value{
 A \code{creel_estimates} object with columns \code{estimate}, \code{se},
-\code{se_between}, \code{se_within}, \code{ci_lower}, \code{ci_upper}, \code{n}.
+\code{se_between}, \code{se_within}, \code{ci_lower}, \code{ci_upper}, \code{n}. Its
+\code{effort_target} is \code{"sampled_days"}: the counts are summed over the days
+the camera recorded, not expanded to a season. On the calibration path
+its \code{provenance} stamps the interviews each stratum's ratio was estimated
+from, so \code{\link[=combine_estimates]{combine_estimates()}} can refuse two estimates that share them.
 }
 \description{
 Estimates total angler-hours from a camera-based creel survey design.

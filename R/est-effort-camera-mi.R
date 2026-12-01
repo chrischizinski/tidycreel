@@ -58,7 +58,10 @@
 #'   `se_components` names the two halves of the pooled variance as
 #'   `within_imputation` and `between_imputation`, so a reader can see how much
 #'   of the uncertainty came from imputing. The per-imputation results are
-#'   attached as `attr(result, "imputations")`.
+#'   attached as `attr(result, "imputations")`. `effort_target` is
+#'   `"sampled_days"`, and the result's `design` carries the observed
+#'   (non-imputed) count rows, which every completed series shares, so
+#'   [combine_estimates()] can check them.
 #'
 #' @references
 #'   Afrifa-Yamoah, E., Taylor, S.M., Fisher, A., and Mueller, U. 2020.
@@ -137,11 +140,29 @@ est_effort_camera_mi <- function(design, imputations, ..., conf_level = 0.95) {
     n = nrow(imputations[[1L]])
   )
 
+  # The observed rows, which every completed data set shares (GH #716). The
+  # design came in without counts, because each imputation supplies its own;
+  # an estimate whose design kept none left combine_estimates() nothing to
+  # compare, so two estimates from one count series passed as independent. The
+  # imputed rows are not attached: they differ from run to run by construction.
+  completed <- imputations[[1L]]
+  observed <- completed[!as.logical(completed[[".imputed"]]), , drop = FALSE]
+  observed[[".imputed"]] <- NULL
+  if (nrow(observed) > 0L) {
+    design <- suppressWarnings(add_counts(design, observed))
+  }
+  calibration_stamps <- unlist(lapply(per_imp, function(x) x$provenance$camera_calibration))
+
   result <- new_creel_estimates( # nolint: object_usage_linter
     estimates = estimates_df,
     method = "camera_mi",
     variance_method = "rubin",
     design = design,
+    # Each completed set is summed over its sampled days (est_effort_camera()).
+    effort_target = "sampled_days",
+    # One interview set calibrates every completed series, so the stamps agree;
+    # the union is taken rather than assumed.
+    camera_calibration = if (length(calibration_stamps) == 0L) NULL else sort(unique(calibration_stamps)),
     # Rubin's df (Inf when the imputations agree), the one the interval used.
     ci_df = pooled$df,
     conf_level = conf_level,

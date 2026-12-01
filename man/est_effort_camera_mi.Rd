@@ -24,7 +24,10 @@ A \code{creel_estimates} object with \code{method = "camera_mi"}. Its
 \code{se_components} names the two halves of the pooled variance as
 \code{within_imputation} and \code{between_imputation}, so a reader can see how much
 of the uncertainty came from imputing. The per-imputation results are
-attached as \code{attr(result, "imputations")}.
+attached as \code{attr(result, "imputations")}. \code{effort_target} is
+\code{"sampled_days"}, and the result's \code{design} carries the observed
+(non-imputed) count rows, which every completed series shares, so
+\code{\link[=combine_estimates]{combine_estimates()}} can check them.
 }
 \description{
 Estimates camera effort once per completed data set produced by

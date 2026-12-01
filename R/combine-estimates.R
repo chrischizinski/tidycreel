@@ -33,11 +33,22 @@
 #' Overlapping coverage that the data cannot show -- day and night windows
 #' that overlap, two lakes sharing a section -- is the user's responsibility.
 #'
-#' Supported quantities: effort and total catch, harvest and release,
-#' including per-species tables. Refused, because the estimate does not keep
-#' the data its independence would be checked against: sectioned estimates,
-#' camera effort (its calibration interviews are an argument, not part of the
-#' design), angler trips and mark-recapture harvest.
+#' Supported quantities: effort (including camera effort) and total catch,
+#' harvest and release, including per-species tables. Refused, because the
+#' estimate does not keep the data its independence would be checked against:
+#' sectioned estimates, angler trips and mark-recapture harvest.
+#'
+#' Camera effort (GH #716) is checked on its counts and on its calibration
+#' interviews. Two parts whose calibration ratio for any stratum was estimated
+#' from the same paired interview days and efforts are refused with
+#' `creel_error_combine_shared_camera_calibration`; a calibration that only
+#' partly overlaps another is not detected. For [est_effort_camera_mi()] the
+#' counts compared are the observed rows, which every imputation shares; the
+#' imputed rows differ from run to run by construction and are not compared.
+#' Calibrated camera effort is refused beside bus-route or ice effort, or
+#' beside effort expanded by an estimated party size: those interviews cannot
+#' be compared with the camera's calibration interviews. Camera estimates
+#' made before #716 are refused as of unknown provenance.
 #'
 #' Rows are compared by what they record -- date, count, effort, catch,
 #' harvest, time, trip status, as the design maps them -- not by column name.
@@ -258,11 +269,17 @@ estimate_quantity <- function(x) {
   }
   # Not supported in v1, because their shared data cannot be checked:
   # sectioned estimates carry section rows and a lake total in one table;
-  # camera effort takes its calibration interviews as an argument the
-  # estimate does not keep (and the imputation path keeps no counts); angler
-  # trips keep no design. Refused as unsupported rather than passed unchecked.
-  if (grepl("sections$", m) || startsWith(m, "camera") || m == "angler-trips") {
+  # angler trips keep no design. Refused as unsupported rather than passed
+  # unchecked.
+  if (grepl("sections$", m) || m == "angler-trips") {
     return(NA_character_)
+  }
+  # Camera effort is effort on the sampled days (GH #716). Its calibration
+  # interviews are checked through the `camera_calibration` provenance stamp,
+  # and its counts through the design -- for the imputation path, the observed
+  # rows the imputations share.
+  if (m %in% c("camera_ratio", "camera_raw", "camera_mi")) {
+    return("effort")
   }
   # A per-species table is the same quantity, one row per species.
   m <- sub("-species", "", m, fixed = TRUE)
@@ -333,7 +350,7 @@ check_combinable <- function(parts, op, call = rlang::caller_env()) {
           "."
         ),
         "i" = paste(
-          "Sectioned, camera, angler-trip and mark-recapture estimates do not keep the data",
+          "Sectioned, angler-trip and mark-recapture estimates do not keep the data",
           "their independence would be checked against. See {.code ?{fn}}."
         )
       ),
@@ -364,6 +381,7 @@ check_combinable <- function(parts, op, call = rlang::caller_env()) {
     )
   }
 
+  check_camera_parts(parts, quantity, call)
   check_same_slot(parts, "effort_target", "effort target", "creel_error_combine_target_mismatch", call)
   units <- lapply(parts, `[[`, "unit")
   if (any(vapply(units, function(u) is.null(u) || anyNA(u), logical(1)))) {
@@ -406,6 +424,62 @@ check_combinable <- function(parts, op, call = rlang::caller_env()) {
   quantity
 }
 
+#' Refuse camera parts whose shared data cannot be checked
+#'
+#' Internal (GH #716). Two cases pass every other check unseen:
+#' * A camera estimate made before #716 records no effort target, no
+#'   calibration stamp and -- on the imputation path -- no counts. Its
+#'   calibration would read as absent rather than unknown.
+#' * A calibrated camera part beside interview-based effort (bus-route, ice)
+#'   or effort expanded by a party size estimated from interviews.
+#'   The camera calibration interviews are an argument, kept only as a stamp,
+#'   so they cannot be compared with the other part's interview rows; the
+#'   same interviews behind both would make the parts dependent.
+#' @keywords internal
+#' @noRd
+check_camera_parts <- function(parts, quantity, call) {
+  methods <- vapply(parts, `[[`, character(1), "method")
+  old <- which(methods %in% c("camera_ratio", "camera_raw", "camera_mi") &
+    vapply(parts, function(p) is.null(p$effort_target), logical(1)))
+  if (length(old) > 0L) {
+    creel_abort( # nolint: object_usage_linter
+      c(
+        "Part{?s} {old} {?is a/are} camera estimate{?s} made before tidycreel recorded camera provenance.",
+        "x" = "Shared counts or calibration interviews cannot be ruled out, and summed variances would understate the SE.",
+        "i" = "Re-estimate with {.fn est_effort_camera} or {.fn est_effort_camera_mi}."
+      ),
+      class = "creel_error_combine_provenance_unknown", call = call
+    )
+  }
+  if (!identical(quantity, "effort")) {
+    return(invisible(NULL))
+  }
+  calibrated <- vapply(parts, function(p) !is.null(part_provenance(p)$camera_calibration), logical(1))
+  # Interviews reach a part two ways: as its effort (bus-route, ice), or as the
+  # mean party size that expanded its counts, recorded only as a party-size
+  # stamp. Neither can be compared with a camera calibration stamp.
+  interview_effort <- vapply(parts, function(p) {
+    any(vapply(part_designs(p), function(d) isTRUE(d$design_type %in% c("bus_route", "ice")), logical(1))) ||
+      !is.null(part_provenance(p)$party_size)
+  }, logical(1))
+  if (any(calibrated) && any(interview_effort)) {
+    cam <- which(calibrated) # nolint: object_usage_linter
+    ivw <- which(interview_effort) # nolint: object_usage_linter
+    creel_abort( # nolint: object_usage_linter
+      c(
+        "Camera effort calibrated from interviews cannot be combined with interview-based effort.",
+        # One quantity per string: cli cannot pluralise two in one.
+        "x" = "Part{?s} {cam} {?was/were} calibrated from interviews kept only as a fingerprint.",
+        "x" = "Part{?s} {ivw} {?is/are} estimated from interviews or expanded by a party size estimated from them.",
+        "x" = "Whether they are the same interviews cannot be checked.",
+        "i" = "Combine calibrated camera effort only with parts that use no interviews (see {.code ?combine_estimates})."
+      ),
+      class = "creel_error_combine_unsupported", call = call
+    )
+  }
+  invisible(NULL)
+}
+
 check_same_slot <- function(parts, slot, label, class, call, hint = NULL) {
   values <- lapply(parts, `[[`, slot)
   if (length(unique(values)) > 1L) {
@@ -426,13 +500,17 @@ check_same_slot <- function(parts, slot, label, class, call, hint = NULL) {
 #' @keywords internal
 #' @noRd
 check_shared_provenance <- function(parts, call) {
-  for (component in c("party_size", "aerial_calibration")) {
-    label <- if (component == "party_size") "party-size estimate" else "aerial calibration"
-    hint <- if (component == "party_size") {
-      "Re-derive the counts with {.fn derive_angler_count}, which records it in {.field expansion_id}."
-    } else {
+  for (component in c("party_size", "aerial_calibration", "camera_calibration")) {
+    label <- switch(component,
+      party_size = "party-size estimate",
+      aerial_calibration = "aerial calibration",
+      camera_calibration = "camera calibration"
+    )
+    hint <- switch(component,
+      party_size = "Re-derive the counts with {.fn derive_angler_count}, which records it in {.field expansion_id}.",
+      camera_calibration = "Calibrate each part with its own interviews, or estimate both parts in one design.",
       "Re-estimate the part from its design."
-    }
+    )
     stamps <- lapply(parts, function(p) part_provenance(p)[[component]])
     unknown <- which(vapply(stamps, function(s) !is.null(s) && anyNA(s), logical(1)))
     if (length(unknown) > 0L) {
@@ -771,5 +849,9 @@ union_provenance <- function(parts) {
     vals <- unlist(stamps)
     if (anyNA(vals)) NA_character_ else sort(unique(vals))
   }
-  list(party_size = one("party_size"), aerial_calibration = one("aerial_calibration"))
+  list(
+    party_size = one("party_size"),
+    aerial_calibration = one("aerial_calibration"),
+    camera_calibration = one("camera_calibration")
+  )
 }
