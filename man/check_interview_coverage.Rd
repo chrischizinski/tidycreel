@@ -49,9 +49,10 @@ A \code{creel_coverage_report}, a list with:
 calendar dates), \code{in_fishing_day} (on any date), \code{interviewable}
 (\code{TRUE}, \code{FALSE} if not interviewable on any date, or \code{NA} without
 \code{periods} and \code{fishing_hours}), and \code{share_dates_not_interviewable}.}
-\item{plan_by_date}{When \code{periods} or \code{fishing_hours} varies by date,
-one row per stratum, date and block, with that date's
-\code{in_fishing_day} and \code{interviewable}; otherwise \code{NULL}.}
+\item{plan_by_date}{When both \code{periods} and \code{fishing_hours} are given
+and either varies by date, one row per stratum, date and block, with
+that date's \code{in_fishing_day} and \code{interviewable}; otherwise \code{NULL}.
+Without both, the plan is unknown on every date, as in \code{plan}.}
 \item{data}{One row per stratum and block: \code{mean_count}, \code{n_count_obs},
 \code{interviewed_hours}, \code{n_interviews}, \code{effort_share},
 \code{interviewed_share} and \code{gap}.}

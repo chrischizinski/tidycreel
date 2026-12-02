@@ -106,9 +106,10 @@
 #'       calendar dates), `in_fishing_day` (on any date), `interviewable`
 #'       (`TRUE`, `FALSE` if not interviewable on any date, or `NA` without
 #'       `periods` and `fishing_hours`), and `share_dates_not_interviewable`.}
-#'     \item{plan_by_date}{When `periods` or `fishing_hours` varies by date,
-#'       one row per stratum, date and block, with that date's
-#'       `in_fishing_day` and `interviewable`; otherwise `NULL`.}
+#'     \item{plan_by_date}{When both `periods` and `fishing_hours` are given
+#'       and either varies by date, one row per stratum, date and block, with
+#'       that date's `in_fishing_day` and `interviewable`; otherwise `NULL`.
+#'       Without both, the plan is unknown on every date, as in `plan`.}
 #'     \item{data}{One row per stratum and block: `mean_count`, `n_count_obs`,
 #'       `interviewed_hours`, `n_interviews`, `effort_share`,
 #'       `interviewed_share` and `gap`.}

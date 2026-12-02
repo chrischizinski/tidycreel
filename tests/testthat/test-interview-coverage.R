@@ -346,6 +346,10 @@ test_that("a dated table with the same times every date reports what the undated
   expect_equal(dated$summary, undated$summary)
   expect_null(undated$plan_by_date)
   expect_false(is.null(dated$plan_by_date))
+  # A dated table alone, with no fishing day, is still no plan: NA, not rows.
+  alone <- check_interview_coverage(ic_design(), periods = dated_periods(rep("19:00", 10)))
+  expect_null(alone$plan_by_date)
+  expect_true(all(is.na(alone$plan$interviewable)))
 })
 
 test_that("fishing hours may vary by date too", {
