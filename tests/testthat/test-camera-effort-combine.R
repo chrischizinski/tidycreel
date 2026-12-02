@@ -387,3 +387,56 @@ test_that("CEC-16: with intercept_col, the column compared is the one the estima
   cc$intercept_n <- ca$intercept_n + 700L
   expect_s3_class(suppressWarnings(combine_estimates(a, fit(cc, 33L))), "creel_estimates")
 })
+
+test_that("CEC-17: the imputation path takes the imputed column as the count (GH #730)", {
+  # Two count columns, the imputed intercept_n and ingress_count: add_counts()
+  # was left to guess which is the count and refused both as ambiguous.
+  ca <- cec_counts(1L, outage_frac = 0.2)
+  ca$intercept_n <- ca$ingress_count + 3L
+  ints <- cec_interviews(ca, 11L, every = 3L)
+  set.seed(1)
+  imps <- suppressWarnings(impute_camera_counts(
+    ca, count_col = "intercept_n", strata_col = "day_type", m = 3L
+  ))
+  mi <- suppressWarnings(est_effort_camera_mi(
+    cec_design(ca), imps, interviews = ints, n_anglers = "party_size", intercept_col = "intercept_n"
+  ))
+  expect_s3_class(mi, "creel_estimates")
+  expect_true(is.finite(mi$estimates$estimate))
+  # The result says which column it estimated, so combine_estimates() compares
+  # those counts: the same intercept series, estimated directly, is shared.
+  expect_identical(mi$design$count_col, "intercept_n")
+  direct <- suppressWarnings(est_effort_camera(
+    suppressWarnings(add_counts(cec_design(ca), ca[!is.na(ca$intercept_n), ], count_col = "intercept_n")),
+    interviews = cec_interviews(ca, 22L, every = 3L), n_anglers = "party_size", intercept_col = "intercept_n"
+  ))
+  expect_error(combine_estimates(mi, direct), class = "creel_error_combine_shared_counts")
+})
+
+test_that("CEC-18: when intercept_col is not the imputed column, the result names the one estimated", {
+  # ingress_count is imputed; intercept_n, from another camera, is complete
+  # and is what the estimate uses. The design the result keeps must say
+  # intercept_n, or combine_estimates() compares the ingress rows instead.
+  ca <- cec_counts(1L, outage_frac = 0.2)
+  ca$intercept_n <- ifelse(is.na(ca$ingress_count), 30L, ca$ingress_count + 3L)
+  ints <- cec_interviews(ca, 11L, every = 3L)
+  set.seed(1)
+  imps <- suppressWarnings(impute_camera_counts(
+    ca, count_col = "ingress_count", strata_col = "day_type", m = 3L
+  ))
+  mi <- suppressWarnings(est_effort_camera_mi(
+    cec_design(ca), imps, interviews = ints, n_anglers = "party_size", intercept_col = "intercept_n"
+  ))
+  expect_identical(mi$design$count_col, "intercept_n")
+  # And the rows kept are intercept_n's own, every one of them: the outage
+  # days belong to ingress_count, not to the column estimated.
+  kept <- mi$design$counts
+  expect_identical(nrow(kept), nrow(ca))
+  expect_identical(kept$intercept_n[order(kept$date)], ca$intercept_n[order(ca$date)])
+  # So a direct estimate on the same intercept series is found to share it.
+  direct <- suppressWarnings(est_effort_camera(
+    suppressWarnings(add_counts(cec_design(ca), ca, count_col = "intercept_n")),
+    interviews = cec_interviews(ca, 22L, every = 3L), n_anglers = "party_size", intercept_col = "intercept_n"
+  ))
+  expect_error(combine_estimates(mi, direct), class = "creel_error_combine_shared_counts")
+})

@@ -116,9 +116,21 @@ est_effort_camera_mi <- function(design, imputations, ..., conf_level = 0.95) {
     ))
   }
 
+  # The column the imputations filled is the count (GH #730): left to
+  # add_counts() to guess, a second count column -- an imputed intercept_n
+  # beside ingress_count -- was refused as ambiguous. NULL for an object made
+  # before the attribute existed, which keeps the old behaviour.
+  imputed_col <- attr(imputations, "count_col")
+  attach_counts <- function(counts) {
+    if (is.null(imputed_col)) {
+      return(suppressWarnings(add_counts(design, counts)))
+    }
+    suppressWarnings(add_counts(design, counts, count_col = tidyselect::all_of(imputed_col)))
+  }
+
   # Estimate once per completed data set.
   per_imp <- lapply(imputations, function(cc) {
-    d <- suppressWarnings(add_counts(design, cc))
+    d <- attach_counts(cc)
     suppressWarnings(est_effort_camera(d, ..., conf_level = conf_level))
   })
 
@@ -145,11 +157,22 @@ est_effort_camera_mi <- function(design, imputations, ..., conf_level = 0.95) {
   # an estimate whose design kept none left combine_estimates() nothing to
   # compare, so two estimates from one count series passed as independent. The
   # imputed rows are not attached: they differ from run to run by construction.
+  #
+  # They are attached under the column the estimates were computed from, which
+  # `intercept_col` can make another than the imputed one: combine_estimates()
+  # compares count rows on it (GH #730). The imputations fill only their own
+  # column, so another column is observed wherever it has a value.
   completed <- imputations[[1L]]
-  observed <- completed[!as.logical(completed[[".imputed"]]), , drop = FALSE]
+  est_col <- per_imp[[1L]]$design$count_col
+  keep <- if (is.null(imputed_col) || identical(est_col, imputed_col)) {
+    !as.logical(completed[[".imputed"]])
+  } else {
+    !is.na(completed[[est_col]])
+  }
+  observed <- completed[keep, , drop = FALSE]
   observed[[".imputed"]] <- NULL
   if (nrow(observed) > 0L) {
-    design <- suppressWarnings(add_counts(design, observed))
+    design <- suppressWarnings(add_counts(design, observed, count_col = tidyselect::all_of(est_col)))
   }
   calibration_stamps <- unlist(lapply(per_imp, function(x) x$provenance$camera_calibration))
 

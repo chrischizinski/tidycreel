@@ -1581,6 +1581,13 @@
   existed are refused (`creel_error_combine_provenance_unknown`); rebuild
   them with `add_counts()`. Estimates and standard errors are unchanged.
 
+* `est_effort_camera_mi()` attaches each completed data set with the
+  column `impute_camera_counts()` filled as the count (#730). It left
+  `add_counts()` to guess, which refused counts that carried a second count
+  column, so `intercept_col` failed on the imputation path whenever an
+  imputed `intercept_n` sat beside `ingress_count`. The result now records
+  the column it estimated, so `combine_estimates()` compares those counts.
+
 * `est_effort_camera()` and `est_effort_camera_mi()` record
   `effort_target = "sampled_days"`, which is what every camera path sums
   over (#716). The target was `NULL`, so `print()`, `as_tibble()`,
