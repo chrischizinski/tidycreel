@@ -428,4 +428,15 @@ test_that("CEC-18: when intercept_col is not the imputed column, the result name
     cec_design(ca), imps, interviews = ints, n_anglers = "party_size", intercept_col = "intercept_n"
   ))
   expect_identical(mi$design$count_col, "intercept_n")
+  # And the rows kept are intercept_n's own, every one of them: the outage
+  # days belong to ingress_count, not to the column estimated.
+  kept <- mi$design$counts
+  expect_identical(nrow(kept), nrow(ca))
+  expect_identical(kept$intercept_n[order(kept$date)], ca$intercept_n[order(ca$date)])
+  # So a direct estimate on the same intercept series is found to share it.
+  direct <- suppressWarnings(est_effort_camera(
+    suppressWarnings(add_counts(cec_design(ca), ca, count_col = "intercept_n")),
+    interviews = cec_interviews(ca, 22L, every = 3L), n_anglers = "party_size", intercept_col = "intercept_n"
+  ))
+  expect_error(combine_estimates(mi, direct), class = "creel_error_combine_shared_counts")
 })

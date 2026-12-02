@@ -157,15 +157,22 @@ est_effort_camera_mi <- function(design, imputations, ..., conf_level = 0.95) {
   # an estimate whose design kept none left combine_estimates() nothing to
   # compare, so two estimates from one count series passed as independent. The
   # imputed rows are not attached: they differ from run to run by construction.
+  #
+  # They are attached under the column the estimates were computed from, which
+  # `intercept_col` can make another than the imputed one: combine_estimates()
+  # compares count rows on it (GH #730). The imputations fill only their own
+  # column, so another column is observed wherever it has a value.
   completed <- imputations[[1L]]
-  observed <- completed[!as.logical(completed[[".imputed"]]), , drop = FALSE]
+  est_col <- per_imp[[1L]]$design$count_col
+  keep <- if (is.null(imputed_col) || identical(est_col, imputed_col)) {
+    !as.logical(completed[[".imputed"]])
+  } else {
+    !is.na(completed[[est_col]])
+  }
+  observed <- completed[keep, , drop = FALSE]
   observed[[".imputed"]] <- NULL
   if (nrow(observed) > 0L) {
-    design <- attach_counts(observed)
-    # The column the estimates were computed from, which `intercept_col` can
-    # make another than the imputed one: combine_estimates() compares count
-    # rows on it (GH #716, #730).
-    design$count_col <- per_imp[[1L]]$design$count_col
+    design <- suppressWarnings(add_counts(design, observed, count_col = tidyselect::all_of(est_col)))
   }
   calibration_stamps <- unlist(lapply(per_imp, function(x) x$provenance$camera_calibration))
 
