@@ -528,3 +528,20 @@ test_that("unscaled counts are observed counts: no extra column", {
   expect_false(".count_observed" %in% names(d$counts))
   expect_null(d$period_length_col)
 })
+
+test_that("a design with no count column recorded is compared without a count role, not errored", {
+  a <- north()
+  a$design$count_col <- NULL
+  expect_s3_class(combine_estimates(a, south()), "creel_estimates") # nolint: object_usage_linter
+})
+
+test_that("add_counts() refuses a counts table that already carries .count_observed", {
+  # A table taken from another scaled design would bring that design's
+  # observations along and be read as this one's.
+  d <- creel_design(ce_calendar(), date = date, strata = day_type) # nolint: object_usage_linter
+  scaled <- ce_design(c(12, 30, 9, 25, 14, 33))
+  expect_error(add_counts(d, scaled$counts), class = "creel_error_invalid_input") # nolint: object_usage_linter
+  cc <- ce_counts(c(12, 30, 9, 25, 14, 33))
+  cc$.count_observed <- 1
+  expect_error(add_counts(d, cc, count_col = anglers, period_length_col = shift_hours), class = "creel_error_invalid_input") # nolint: object_usage_linter
+})

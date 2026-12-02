@@ -3143,6 +3143,16 @@ add_counts <- function(
     names(period_length_col_sel)
   }
 
+  # `.count_observed` is written here, from the count, when T_d scales it
+  # (GH #732). One arriving with the data -- a table taken from another design,
+  # or a column named so -- would be read as this design's observations.
+  if (observed_count_col() %in% names(counts)) { # nolint: object_usage_linter
+    creel_abort(c(
+      "{.arg counts} has a column named {.field {observed_count_col()}}, which {.fn add_counts} reserves.",
+      "i" = "It holds a design's counts before period-length scaling. Drop it, or rename it, and attach again."
+    ), class = "creel_error_invalid_input")
+  }
+
   # T_d is validated wherever it is supplied, not only on the progressive path.
   # Instantaneous designs accept it too (finding 13): the count is a snapshot of
   # anglers present, and effort is that count times the period it was randomised
@@ -3613,6 +3623,9 @@ add_counts <- function(
   }
   new_design$circuit_time <- circuit_time
   new_design$period_length_col <- period_length_col_name
+  # Which column `.count_observed` holds the observations of: an estimator may
+  # later point count_col at another, unscaled column (camera intercept_col).
+  new_design$count_observed_of <- if (is.null(period_length_col_name)) NULL else count_col_name
   # Recorded as supplied (a single number, or the name of a counts column) so
   # the design says which probability its daily effort was expanded by (GH #368).
   new_design$p_period <- if (is.null(p_period_vals)) NULL else attr(p_period_vals, "source")

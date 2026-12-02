@@ -573,7 +573,10 @@ combine_role_frame <- function(design, tbl) {
   }
   # Counts are compared as observed: scaled by each design's own period length,
   # one series attached two ways never matched itself (GH #732).
-  if (tbl == "counts" && isTRUE(roles[["count"]] %in% names(df)) &&
+  # Only when the count column is the one that was scaled: an estimator can
+  # point count_col at another, unscaled column (camera intercept_col).
+  if (tbl == "counts" && "count" %in% names(roles) &&
+        identical(design$count_observed_of, unname(roles[["count"]])) &&
         observed_count_col() %in% names(df)) { # nolint: object_usage_linter
     roles[["count"]] <- observed_count_col() # nolint: object_usage_linter
   }
