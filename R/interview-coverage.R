@@ -55,6 +55,23 @@
 #'   are then comparable only when that expansion is similar across the days a
 #'   block was counted on.
 #'
+#' @section Periods that vary by date:
+#'
+#' When shifts follow daylight, a block can be interviewable on some dates of a
+#' stratum and not on others: the first evening hour is inside the PM shift in
+#' June and after it in September. The plan layer is then evaluated on every
+#' calendar date of the stratum, and a block is reported `interviewable =
+#' FALSE` if **any** date leaves it in the fishing day with no period that
+#' date could draw. Averaging over the dates would hide a zero-probability gap
+#' behind the dates that cover it. `share_dates_not_interviewable` says on how
+#' many, and `plan_by_date` says on which.
+#'
+#' The summary's `fishing_hours_not_interviewable` is then the mean per date.
+#' `effort_share_not_interviewable` weights each block's counted effort by its
+#' share of uncovered dates. The counts are pooled over the sampled days, so
+#' this treats a block's effort as spread evenly over the stratum's dates. If
+#' the uncovered dates are the busy ones, it understates the gap.
+#'
 #' Times are read on the survey-day clock, so a night creel's blocks run past
 #' midnight from its `day_start`.
 #'
@@ -69,11 +86,13 @@
 #'   It may carry any of the design's strata columns to give each stratum its
 #'   own periods; rows without them apply to every stratum. Any other column
 #'   is refused, so a misspelt stratum cannot quietly apply a row to every
-#'   stratum. Periods that vary by date (a `date` column, as from
-#'   [daylight_shifts()]) are not supported yet.
+#'   stratum. Periods that vary by date, as from [daylight_shifts()], carry a
+#'   `date` column: each row then applies to its date only, and every calendar
+#'   date of the design needs rows (rows for other dates are ignored). See
+#'   "Periods that vary by date".
 #' @param fishing_hours `NULL`, a character vector `c(start, end)` as `"HH:MM"`
 #'   applying to every stratum, or a data frame with `start_time`, `end_time`
-#'   and optionally strata columns, as for `periods`.
+#'   and optionally strata columns and a `date` column, as for `periods`.
 #' @param block Block length in minutes. Default 60.
 #' @param use_trips Which interviewed trips the data layer compares:
 #'   `"complete"` (default, the trips [estimate_catch_rate()] uses by
@@ -83,16 +102,21 @@
 #' @return A `creel_coverage_report`, a list with:
 #'   \describe{
 #'     \item{plan}{One row per stratum and block: `block_start`, `block_end`
-#'       (`"HH:MM"` on the survey-day clock), `in_fishing_day`, and
-#'       `interviewable` (`TRUE`, `FALSE`, or `NA` without `periods` and
-#'       `fishing_hours`).}
+#'       (`"HH:MM"` on the survey-day clock), `n_dates` (the stratum's
+#'       calendar dates), `in_fishing_day` (on any date), `interviewable`
+#'       (`TRUE`, `FALSE` if not interviewable on any date, or `NA` without
+#'       `periods` and `fishing_hours`), and `share_dates_not_interviewable`.}
+#'     \item{plan_by_date}{When `periods` or `fishing_hours` varies by date,
+#'       one row per stratum, date and block, with that date's
+#'       `in_fishing_day` and `interviewable`; otherwise `NULL`.}
 #'     \item{data}{One row per stratum and block: `mean_count`, `n_count_obs`,
 #'       `interviewed_hours`, `n_interviews`, `effort_share`,
 #'       `interviewed_share` and `gap`.}
 #'     \item{summary}{One row per stratum: `n_interviews` (of the trips in
 #'       `use_trips`), `n_no_clock_time`, `effort_share_in_data_gaps`,
 #'       `fishing_hours_not_interviewable` (minutes inside the fishing day
-#'       only) and `effort_share_not_interviewable`.}
+#'       only; the mean per date when the plan varies by date) and
+#'       `effort_share_not_interviewable`.}
 #'     \item{block}{The block length in minutes.}
 #'     \item{use_trips}{The trips the data layer compared.}
 #'   }
@@ -191,6 +215,7 @@ check_interview_coverage <- function(design, periods = NULL, fishing_hours = NUL
   ds <- design$night$day_start_min %||% 0L
   strata_cols <- design$strata_cols
   strata <- coverage_strata(design, strata_cols)
+  strata_dates <- coverage_strata_dates(design, strata, strata_cols)
   edges <- unique(c(seq(0, 1440, by = block), 1440))
   blocks <- data.frame(
     .b = seq_len(length(edges) - 1L),
@@ -200,19 +225,20 @@ check_interview_coverage <- function(design, periods = NULL, fishing_hours = NUL
 
   # Each plan input is checked when given, alone or together, so a malformed
   # table is refused rather than read as "no plan".
-  win_p <- if (is.null(periods)) NULL else coverage_windows(periods, "periods", strata, strata_cols, ds)
+  win_p <- if (is.null(periods)) NULL else coverage_windows(periods, "periods", strata, strata_cols, ds, strata_dates)
   win_f <- if (is.null(fishing_hours)) {
     NULL
   } else {
-    coverage_windows(fishing_hours, "fishing_hours", strata, strata_cols, ds)
+    coverage_windows(fishing_hours, "fishing_hours", strata, strata_cols, ds, strata_dates)
   }
-  plan <- coverage_plan(strata, blocks, win_p, win_f)
+  plan <- coverage_plan(strata, blocks, win_p, win_f, strata_dates)
   data <- coverage_data(design, strata, strata_cols, blocks, ds, use_trips)
   summary <- coverage_summary(plan, data, strata, strata_cols, design, use_trips)
 
   structure(
     list(
       plan = coverage_finish(plan, strata_cols, ds),
+      plan_by_date = if (is.null(attr(plan, "by_date"))) NULL else coverage_finish(attr(plan, "by_date"), strata_cols, ds),
       data = coverage_finish(data, strata_cols, ds),
       summary = summary,
       block = block,
@@ -232,10 +258,24 @@ coverage_strata <- function(design, strata_cols) {
   st
 }
 
-#' Survey-day minutes for an "HH:MM" start/end pair table, refusing bad times
+#' The calendar dates of each stratum, keyed as `strata$.key`
 #' @keywords internal
 #' @noRd
-coverage_windows <- function(tbl, arg, strata, strata_cols, ds) {
+coverage_strata_dates <- function(design, strata, strata_cols) {
+  day_strata <- unique(design$calendar[c(design$date_col, strata_cols)])
+  key <- group_key(day_strata, strata_cols) # nolint: object_usage_linter
+  dates <- as.Date(day_strata[[design$date_col]])
+  stats::setNames(lapply(strata$.key, function(k) sort(unique(dates[key == k]))), strata$.key)
+}
+
+#' Survey-day minutes for an "HH:MM" start/end pair table, refusing bad times
+#'
+#' With a `date` column (GH #712) every row applies to its date only, and every
+#' calendar date of every stratum needs a row; the windows carry `.date`.
+#' Without one, `.date` is `NA`: the row applies to every date.
+#' @keywords internal
+#' @noRd
+coverage_windows <- function(tbl, arg, strata, strata_cols, ds, strata_dates) {
   if (identical(arg, "fishing_hours") && is.character(tbl) && length(tbl) == 2L) {
     tbl <- data.frame(start_time = tbl[1], end_time = tbl[2])
   }
@@ -249,19 +289,20 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds) {
       class = c("creel_error_coverage_input", "creel_error_invalid_input")
     )
   }
-  if ("date" %in% names(tbl)) {
-    creel_abort(
-      c(
-        "{.arg {arg}} with times that vary by date is not supported yet.",
-        "i" = "Give one row per period (per stratum if they differ). See {.code ?check_interview_coverage}."
-      ),
-      class = c("creel_error_coverage_input", "creel_error_invalid_input")
-    )
+  by_date <- "date" %in% names(tbl)
+  if (by_date) {
+    tdate <- tryCatch(as.Date(tbl$date), error = function(e) rep(as.Date(NA), nrow(tbl)))
+    if (anyNA(tdate)) {
+      creel_abort(
+        "{.field date} in {.arg {arg}} must be dates with no missing values.",
+        class = c("creel_error_coverage_input", "creel_error_invalid_input")
+      )
+    }
   }
   # A column that is neither a time, a generate_schedule() period column nor a
   # stratum of the design is most likely a misspelt stratum, which would
   # otherwise apply the row to every stratum without a word.
-  extra <- setdiff(names(tbl), c("start_time", "end_time", "period_id", "hours", strata_cols))
+  extra <- setdiff(names(tbl), c("start_time", "end_time", "period_id", "hours", "date", strata_cols))
   if (length(extra) > 0L) {
     creel_abort(
       c(
@@ -295,6 +336,7 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds) {
       class = c("creel_error_coverage_input", "creel_error_invalid_input")
     )
   }
+  tbl$.date <- if (by_date) tdate else as.Date(NA)
   by <- intersect(strata_cols, names(tbl))
   # Rows with no strata columns apply to every stratum; rows with some apply to
   # the strata they match.
@@ -304,9 +346,29 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds) {
     } else {
       Reduce(`&`, lapply(by, function(v) as.character(tbl[[v]]) == as.character(strata[[v]][i])))
     }
-    tbl[rows, c(".s", ".e"), drop = FALSE]
+    tbl[rows, c(".s", ".e", ".date"), drop = FALSE]
   })
   names(out) <- strata$.key
+  if (by_date) {
+    # A date with no row would otherwise read as a day with no periods (or no
+    # fishing), which is a claim the table never made.
+    undated <- unlist(lapply(strata$.key, function(k) {
+      d <- strata_dates[[k]]
+      as.character(d[!d %in% out[[k]]$.date])
+    }))
+    if (length(undated) > 0L) {
+      creel_abort(
+        c(
+          "{.arg {arg}} has no row for {length(undated)} calendar date{?s} of the design.",
+          "x" = "Missing: {.val {utils::head(undated, 10)}}{if (length(undated) > 10) ' ...' else ''}.",
+          "i" = "A date-specific table (e.g. from {.fn daylight_shifts}) must cover every calendar date: \
+                 the plan layer asks what could be drawn on each."
+        ),
+        class = c("creel_error_coverage_input", "creel_error_invalid_input")
+      )
+    }
+  }
+  attr(out, "by_date") <- by_date
   missing <- strata$.key[vapply(out, nrow, integer(1)) == 0L]
   if (length(missing) > 0L) {
     creel_abort(
@@ -321,40 +383,79 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds) {
 }
 
 #' Plan layer: which blocks of the fishing day an interview period overlaps
+#'
+#' Evaluated on every calendar date of each stratum (GH #712): a block has zero
+#' probability of selection on a date when it lies in that date's fishing day
+#' and no period that date could draw overlaps it. The stratum row reports the
+#' block not interviewable if that happens on any date, and on what share of
+#' dates; the per-date rows go in `attr(, "by_date")` when an input varies by
+#' date. Undated inputs give the same answer on every date, so each share is 0
+#' or 1 and the stratum row is that answer.
 #' @keywords internal
 #' @noRd
-coverage_plan <- function(strata, blocks, win_p, win_f) {
+coverage_plan <- function(strata, blocks, win_p, win_f, strata_dates) {
   known <- !is.null(win_p) && !is.null(win_f)
+  by_date <- known && (isTRUE(attr(win_p, "by_date")) || isTRUE(attr(win_f, "by_date")))
+  on_date <- function(w, d) w[is.na(w$.date) | w$.date == d, , drop = FALSE]
   rows <- lapply(seq_len(nrow(strata)), function(i) {
     out <- cbind(strata[rep(i, nrow(blocks)), , drop = FALSE], blocks)
+    k <- strata$.key[i]
+    dates <- strata_dates[[k]]
+    out$n_dates <- length(dates)
     if (!known) {
       out$in_fishing_day <- NA
       out$interviewable <- NA
-      out$.in_min <- NA_real_
-      return(out)
+      out$share_dates_not_interviewable <- NA_real_
+      out$.notiv_min <- NA_real_
+      return(list(stratum = out, dated = NULL))
     }
-    k <- strata$.key[i]
-    f <- win_f[[k]]
-    p <- win_p[[k]]
-    # The part of each block inside the fishing day, and the part of that an
-    # interview period overlaps: a period that only touches the block outside
-    # the fishing day covers no trip.
-    in_day <- lapply(seq_len(nrow(out)), function(b) {
-      lo <- pmax(out$.lo[b], f$.s)
-      hi <- pmin(out$.hi[b], f$.e)
-      keep <- hi > lo
-      list(lo = lo[keep], hi = hi[keep])
-    })
-    out$.in_min <- vapply(in_day, function(w) sum(w$hi - w$lo), numeric(1))
-    out$in_fishing_day <- out$.in_min > 0
-    out$interviewable <- vapply(in_day, function(w) {
-      any(outer(w$hi, p$.e, pmin) > outer(w$lo, p$.s, pmax))
-    }, logical(1))
-    # Outside the fishing day there is no trip to cover.
-    out$interviewable[!out$in_fishing_day] <- NA
-    out
+    eval_dates <- if (by_date) dates else dates[1]
+    per <- lapply(eval_dates, function(d) coverage_blocks(blocks, on_date(win_f[[k]], d), on_date(win_p[[k]], d)))
+    in_min <- vapply(per, function(x) x$.in_min, numeric(nrow(blocks)))
+    notiv <- vapply(per, function(x) x$in_fishing_day & !x$interviewable %in% TRUE, logical(nrow(blocks)))
+    dim(in_min) <- dim(notiv) <- c(nrow(blocks), length(eval_dates))
+    out$in_fishing_day <- rowSums(in_min > 0) > 0
+    out$interviewable <- ifelse(out$in_fishing_day, rowSums(notiv) == 0, NA)
+    out$share_dates_not_interviewable <- ifelse(out$in_fishing_day, rowMeans(notiv), NA_real_)
+    # Minutes of fishing day not interviewable, per date, averaged.
+    out$.notiv_min <- rowMeans(in_min * notiv)
+    dated <- NULL
+    if (by_date) {
+      dated <- do.call(rbind, lapply(seq_along(eval_dates), function(j) {
+        x <- cbind(strata[rep(i, nrow(blocks)), , drop = FALSE], date = eval_dates[j], blocks)
+        x$in_fishing_day <- per[[j]]$in_fishing_day
+        x$interviewable <- per[[j]]$interviewable
+        x
+      }))
+    }
+    list(stratum = out, dated = dated)
   })
-  do.call(rbind, rows)
+  out <- do.call(rbind, lapply(rows, `[[`, "stratum"))
+  if (by_date) attr(out, "by_date") <- do.call(rbind, lapply(rows, `[[`, "dated"))
+  out
+}
+
+#' One date's plan: each block's minutes in the fishing day and whether a
+#' period overlaps them
+#' @keywords internal
+#' @noRd
+coverage_blocks <- function(blocks, f, p) {
+  # The part of each block inside the fishing day, and the part of that an
+  # interview period overlaps: a period that only touches the block outside
+  # the fishing day covers no trip.
+  in_day <- lapply(seq_len(nrow(blocks)), function(b) {
+    lo <- pmax(blocks$.lo[b], f$.s)
+    hi <- pmin(blocks$.hi[b], f$.e)
+    keep <- hi > lo
+    list(lo = lo[keep], hi = hi[keep])
+  })
+  in_min <- vapply(in_day, function(w) sum(w$hi - w$lo), numeric(1))
+  iv <- vapply(in_day, function(w) {
+    any(outer(w$hi, p$.e, pmin) > outer(w$lo, p$.s, pmax))
+  }, logical(1))
+  # Outside the fishing day there is no trip to cover.
+  iv[in_min <= 0] <- NA
+  list(.in_min = in_min, in_fishing_day = in_min > 0, interviewable = iv)
 }
 
 #' Data layer: counted effort vs interviewed fishing time, per block
@@ -478,15 +579,18 @@ coverage_summary <- function(plan, data, strata, strata_cols, design, use_trips)
       sum(eff[d$gap %in% TRUE]) / known_eff
     }
     plan_known <- !all(is.na(p$in_fishing_day))
-    not_iv <- plan_known & (p$in_fishing_day %in% TRUE) & (p$interviewable %in% FALSE)
-    plan_gap_share <- if (!plan_known || known_eff == 0) NA_real_ else sum(eff[not_iv], na.rm = TRUE) / known_eff
+    # Each block's counted effort, times the share of the stratum's dates on
+    # which it could not be interviewed: the counted effort is pooled over the
+    # sampled days, so it is taken as spread evenly over the dates (GH #712).
+    share <- ifelse(is.na(p$share_dates_not_interviewable), 0, p$share_dates_not_interviewable)
+    plan_gap_share <- if (!plan_known || known_eff == 0) NA_real_ else sum(eff * share, na.rm = TRUE) / known_eff
     out <- strata[i, strata_cols, drop = FALSE]
     out$n_interviews <- sum(iv_key == k)
     out$n_no_clock_time <- unname(n_untimed[k])
     out$effort_share_in_data_gaps <- data_gap_share
     # Only the minutes inside the fishing day: a block straddling its end is
     # not a whole block of fishing.
-    out$fishing_hours_not_interviewable <- if (plan_known) sum(p$.in_min[not_iv]) / 60 else NA_real_
+    out$fishing_hours_not_interviewable <- if (plan_known) sum(p$.notiv_min) / 60 else NA_real_
     out$effort_share_not_interviewable <- plan_gap_share
     out
   })
@@ -505,8 +609,8 @@ coverage_finish <- function(x, strata_cols, ds) {
   }
   x$block_start <- hhmm(x$.lo)
   x$block_end <- hhmm(x$.hi)
-  internal <- c(strata_cols, ".key", ".b", ".lo", ".hi", ".in_min", "block_start", "block_end")
-  keep <- c(strata_cols, "block_start", "block_end", setdiff(names(x), internal))
+  internal <- c(strata_cols, "date", ".key", ".b", ".lo", ".hi", ".notiv_min", "block_start", "block_end")
+  keep <- c(strata_cols, intersect("date", names(x)), "block_start", "block_end", setdiff(names(x), internal))
   out <- x[keep]
   rownames(out) <- NULL
   tibble::as_tibble(out)

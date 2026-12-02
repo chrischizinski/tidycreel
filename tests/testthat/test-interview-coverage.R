@@ -219,14 +219,7 @@ test_that("the periods table generate_schedule() takes is accepted as it is", {
   )
   r <- check_interview_coverage(ic_design(), periods = per, fishing_hours = c("06:00", "21:00"))
   expect_equal(r$summary$fishing_hours_not_interviewable, 0)
-  # Date-varying periods need per-date logic: refused, not averaged over.
-  expect_error(
-    check_interview_coverage(
-      ic_design(),
-      periods = cbind(per, date = as.Date("2024-06-03")), fishing_hours = c("06:00", "21:00")
-    ),
-    class = "creel_error_coverage_input"
-  )
+  expect_null(r$plan_by_date)
 })
 
 test_that("a misspelt stratum column is refused, not applied to every stratum", {
@@ -287,4 +280,116 @@ test_that("the printed report names both layers and says unknown, not covered", 
   expect_true(any(grepl("Data: unknown", out, fixed = TRUE)))
   expect_true(any(grepl("Plan: unknown hours", out, fixed = TRUE)))
   expect_true(any(grepl("12 interview(s) carry no clock time", out, fixed = TRUE)))
+})
+
+# Periods that vary by date (GH #712). daylight_shifts() gives each date its
+# own shift times, so a block can be interviewable on some dates of a stratum
+# and not on others. A trip on a date whose plan leaves its block uncovered had
+# zero probability of selection; averaging over the dates would hide that.
+
+ic_dates <- as.Date("2024-06-03") + 0:9 # ic_design()'s calendar
+
+# AM 06:00-14:00 every date; PM 14:00 to `pm_end[d]`.
+dated_periods <- function(pm_end) {
+  data.frame(
+    date = rep(ic_dates, each = 2), period_id = rep(1:2, 10),
+    start_time = rep(c("06:00", "14:00"), 10),
+    end_time = as.vector(rbind("14:00", pm_end))
+  )
+}
+
+test_that("a block uncovered on some dates is not interviewable, with the share and the dates", {
+  # The PM shift ends at 21:00 on the first five dates, 19:00 on the last five.
+  r <- check_interview_coverage(
+    ic_design(),
+    periods = dated_periods(rep(c("21:00", "19:00"), each = 5)),
+    fishing_hours = c("06:00", "21:00")
+  )
+  for (b in c("19:00", "20:00")) {
+    expect_false(block_row(r$plan, b)$interviewable)
+    expect_equal(block_row(r$plan, b)$share_dates_not_interviewable, 0.5)
+  }
+  expect_true(block_row(r$plan, "18:00")$interviewable)
+  expect_equal(block_row(r$plan, "18:00")$share_dates_not_interviewable, 0)
+  expect_identical(unique(r$plan$n_dates), 10L)
+  # Which dates: the last five, and only those.
+  by_date <- block_row(r$plan_by_date, "19:00")
+  expect_identical(nrow(r$plan_by_date), 10L * 24L)
+  expect_identical(by_date$date[by_date$interviewable %in% FALSE], ic_dates[6:10])
+  # Two hours lost on half the dates: one hour per date on average.
+  expect_equal(r$summary$fishing_hours_not_interviewable, 1)
+  # Counted effort: 10 anglers x 6 morning blocks + 30 x 9 afternoon blocks =
+  # 330 block-units; the 19:00 and 20:00 blocks hold 60, uncovered on half the
+  # dates.
+  expect_equal(r$summary$effort_share_not_interviewable, 30 / 330)
+})
+
+test_that("one uncovered date is enough: the gap is not averaged away", {
+  r <- check_interview_coverage(
+    ic_design(),
+    periods = dated_periods(c(rep("21:00", 9), "20:00")),
+    fishing_hours = c("06:00", "21:00")
+  )
+  expect_false(block_row(r$plan, "20:00")$interviewable)
+  expect_equal(block_row(r$plan, "20:00")$share_dates_not_interviewable, 0.1)
+  expect_equal(r$summary$fishing_hours_not_interviewable, 0.1)
+})
+
+test_that("a dated table with the same times every date reports what the undated table does", {
+  fixed <- data.frame(period_id = 1:2, start_time = c("06:00", "14:00"), end_time = c("14:00", "19:00"))
+  undated <- check_interview_coverage(ic_design(), periods = fixed, fishing_hours = c("06:00", "21:00"))
+  dated <- check_interview_coverage(
+    ic_design(),
+    periods = dated_periods(rep("19:00", 10)), fishing_hours = c("06:00", "21:00")
+  )
+  expect_equal(dated$plan, undated$plan)
+  expect_equal(dated$summary, undated$summary)
+  expect_null(undated$plan_by_date)
+  expect_false(is.null(dated$plan_by_date))
+})
+
+test_that("fishing hours may vary by date too", {
+  # Clerks 06:00-20:00 every day; anglers fish to 21:00 on the first three dates.
+  fh <- data.frame(date = ic_dates, start_time = "06:00", end_time = rep(c("21:00", "20:00"), c(3, 7)))
+  r <- check_interview_coverage(
+    ic_design(),
+    periods = data.frame(start_time = "06:00", end_time = "20:00"), fishing_hours = fh
+  )
+  expect_false(block_row(r$plan, "20:00")$interviewable)
+  expect_true(block_row(r$plan, "20:00")$in_fishing_day)
+  expect_equal(block_row(r$plan, "20:00")$share_dates_not_interviewable, 0.3)
+  # On the other dates the block is outside the fishing day, not covered.
+  late <- block_row(r$plan_by_date, "20:00")
+  expect_identical(late$in_fishing_day, rep(c(TRUE, FALSE), c(3, 7)))
+  expect_identical(late$interviewable, rep(c(FALSE, NA), c(3, 7)))
+})
+
+test_that("a dated table must cover every calendar date; other dates are ignored", {
+  per <- dated_periods(rep("21:00", 10))
+  expect_error(
+    check_interview_coverage(ic_design(), periods = per[per$date != ic_dates[4], ], fishing_hours = c("06:00", "21:00")),
+    "2024-06-06",
+    class = "creel_error_coverage_input"
+  )
+  extra <- rbind(per, data.frame(date = as.Date("2025-01-01"), period_id = 1, start_time = "06:00", end_time = "07:00"))
+  expect_equal(
+    check_interview_coverage(ic_design(), periods = extra, fishing_hours = c("06:00", "21:00"))$plan,
+    check_interview_coverage(ic_design(), periods = per, fishing_hours = c("06:00", "21:00"))$plan
+  )
+  bad <- per
+  bad$date[1] <- NA
+  expect_error(
+    check_interview_coverage(ic_design(), periods = bad, fishing_hours = c("06:00", "21:00")),
+    class = "creel_error_coverage_input"
+  )
+})
+
+test_that("daylight_shifts() output is accepted as it is", {
+  shifts <- daylight_shifts(ic_dates, lat = 40.699, lon = -99.083, tz = "America/Chicago")
+  r <- check_interview_coverage(ic_design(), periods = shifts, fishing_hours = c("05:00", "22:00"))
+  expect_identical(nrow(r$plan_by_date), 10L * 24L)
+  # Sunrise ~06:00 and sunset ~21:00 local: the 05:00 block is fished before
+  # the AM shift starts on every date.
+  expect_false(block_row(r$plan, "05:00")$interviewable)
+  expect_equal(block_row(r$plan, "05:00")$share_dates_not_interviewable, 1)
 })

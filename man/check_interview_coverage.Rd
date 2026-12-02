@@ -25,12 +25,14 @@ of being worked. \code{period_id} and \code{hours} columns are allowed and ignor
 It may carry any of the design's strata columns to give each stratum its
 own periods; rows without them apply to every stratum. Any other column
 is refused, so a misspelt stratum cannot quietly apply a row to every
-stratum. Periods that vary by date (a \code{date} column, as from
-\code{\link[=daylight_shifts]{daylight_shifts()}}) are not supported yet.}
+stratum. Periods that vary by date, as from \code{\link[=daylight_shifts]{daylight_shifts()}}, carry a
+\code{date} column: each row then applies to its date only, and every calendar
+date of the design needs rows (rows for other dates are ignored). See
+"Periods that vary by date".}
 
 \item{fishing_hours}{\code{NULL}, a character vector \code{c(start, end)} as \code{"HH:MM"}
 applying to every stratum, or a data frame with \code{start_time}, \code{end_time}
-and optionally strata columns, as for \code{periods}.}
+and optionally strata columns and a \code{date} column, as for \code{periods}.}
 
 \item{block}{Block length in minutes. Default 60.}
 
@@ -43,16 +45,21 @@ rate does not use is not covered for that rate.}
 A \code{creel_coverage_report}, a list with:
 \describe{
 \item{plan}{One row per stratum and block: \code{block_start}, \code{block_end}
-(\code{"HH:MM"} on the survey-day clock), \code{in_fishing_day}, and
-\code{interviewable} (\code{TRUE}, \code{FALSE}, or \code{NA} without \code{periods} and
-\code{fishing_hours}).}
+(\code{"HH:MM"} on the survey-day clock), \code{n_dates} (the stratum's
+calendar dates), \code{in_fishing_day} (on any date), \code{interviewable}
+(\code{TRUE}, \code{FALSE} if not interviewable on any date, or \code{NA} without
+\code{periods} and \code{fishing_hours}), and \code{share_dates_not_interviewable}.}
+\item{plan_by_date}{When \code{periods} or \code{fishing_hours} varies by date,
+one row per stratum, date and block, with that date's
+\code{in_fishing_day} and \code{interviewable}; otherwise \code{NULL}.}
 \item{data}{One row per stratum and block: \code{mean_count}, \code{n_count_obs},
 \code{interviewed_hours}, \code{n_interviews}, \code{effort_share},
 \code{interviewed_share} and \code{gap}.}
 \item{summary}{One row per stratum: \code{n_interviews} (of the trips in
 \code{use_trips}), \code{n_no_clock_time}, \code{effort_share_in_data_gaps},
 \code{fishing_hours_not_interviewable} (minutes inside the fishing day
-only) and \code{effort_share_not_interviewable}.}
+only; the mean per date when the plan varies by date) and
+\code{effort_share_not_interviewable}.}
 \item{block}{The block length in minutes.}
 \item{use_trips}{The trips the data layer compared.}
 }
@@ -116,6 +123,24 @@ already expanded by each day's period length; effort shares across blocks
 are then comparable only when that expansion is similar across the days a
 block was counted on.
 }
+}
+
+\section{Periods that vary by date}{
+
+
+When shifts follow daylight, a block can be interviewable on some dates of a
+stratum and not on others: the first evening hour is inside the PM shift in
+June and after it in September. The plan layer is then evaluated on every
+calendar date of the stratum, and a block is reported \code{interviewable = FALSE} if \strong{any} date leaves it in the fishing day with no period that
+date could draw. Averaging over the dates would hide a zero-probability gap
+behind the dates that cover it. \code{share_dates_not_interviewable} says on how
+many, and \code{plan_by_date} says on which.
+
+The summary's \code{fishing_hours_not_interviewable} is then the mean per date.
+\code{effort_share_not_interviewable} weights each block's counted effort by its
+share of uncovered dates. The counts are pooled over the sampled days, so
+this treats a block's effort as spread evenly over the stratum's dates. If
+the uncovered dates are the busy ones, it understates the gap.
 
 Times are read on the survey-day clock, so a night creel's blocks run past
 midnight from its \code{day_start}.
