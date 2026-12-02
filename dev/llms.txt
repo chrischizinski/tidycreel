@@ -649,7 +649,7 @@ check data completeness, and inspect estimate output.
 - [`as.data.frame(`*`<creel_data_validation>`*`)`](https://chrischizinski.com/tidycreel/dev/reference/as.data.frame.creel_data_validation.md)
   : Coerce a creel_data_validation to a plain data frame
 - [`standardize_species()`](https://chrischizinski.com/tidycreel/dev/reference/standardize_species.md)
-  : Standardize species names to AFS codes
+  : Standardize species names to species codes
 - [`validation_report()`](https://chrischizinski.com/tidycreel/dev/reference/validation_report.md)
   : Generate a validation summary report
 - [`print(`*`<creel_validation_report>`*`)`](https://chrischizinski.com/tidycreel/dev/reference/print.creel_validation_report.md)
