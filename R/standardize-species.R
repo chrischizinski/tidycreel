@@ -1,6 +1,6 @@
 # standardize_species() -------------------------------------------------------
 
-# Internal AFS species lookup table.
+# Internal species lookup table: AFS common names, the package's own codes.
 # Sources: AFS Common and Scientific Names of Fishes (8th ed.)
 # Covers freshwater sport fish common in creel surveys.
 .afs_lookup <- data.frame(
@@ -16,7 +16,6 @@
     "BNT",
     "LKT",
     "CHS",
-    "CHN",
     "COH",
     "SOC",
     "ATL",
@@ -44,11 +43,12 @@
     "GLF",
     "BPS",
     "RSF",
-    "CAS",
     "FRD",
     "BCF",
     "AMS",
-    "HSD"
+    "HSD",
+    "SGE",
+    "TIM"
   ),
   common_name = c(
     "walleye",
@@ -61,7 +61,6 @@
     "rainbow trout",
     "brown trout",
     "lake trout",
-    "chinook salmon",
     "chinook salmon",
     "coho salmon",
     "sockeye salmon",
@@ -90,24 +89,24 @@
     "golden shiner",
     "black crappie",
     "redear sunfish",
-    "caspian tern",
     "freshwater drum",
     "blue catfish",
     "american shad",
-    "hickory shad"
+    "hickory shad",
+    "saugeye",
+    "tiger muskellunge"
   ),
   aliases = c(
-    "saugeye;pike-perch;yellow pike",
+    "yellow pike",
     "smallmouth;bronzeback;smb",
     "largemouth;bigmouth;lmb;green bass",
     "northern",
-    "muskie;musky;tiger muskie",
+    "muskie;musky",
     "ring perch;lake perch",
     "blugill",
     "rainbow;steelhead;redsides;rbt",
     "brown;german brown;loch leven;bnt",
     "lakers;mackinaw;lkt",
-    "king salmon;chinook;tyee",
     "king salmon;chinook;tyee",
     "silver salmon;coho",
     "red salmon;kokanee",
@@ -125,33 +124,36 @@
     "striper;rockfish;striped bass",
     "white bass;sand bass",
     "shovelnose",
-    "hybrid;sunshine bass;palmetto bass",
+    "sunshine bass;palmetto bass",
     "bass",
     "creek",
-    "brook;speckled trout;squaretail;bkt",
+    "brook;squaretail;bkt",
     "whitefish;lake whitefish;tullibee",
     "grayling",
     "mountain whitefish;rocky mountain whitefish",
     "emerald",
     "golden shiner",
-    "black crappie;specks",
+    "black crappie",
     "redear;shellcracker;stumpknocker",
-    "tern;caspian",
     "drum;sheepshead;grunter;thunder pumper",
     "blue cat;blue catfish",
     "white shad;american shad",
-    "hickory;tailor shad;hickory shad"
+    "hickory;tailor shad;hickory shad",
+    "saugeye",
+    "tiger muskie;tiger musky"
   ),
   stringsAsFactors = FALSE
 )
 
-#' Standardize species names to AFS codes
+#' Standardize species names to species codes
 #'
-#' Maps free-text species names in a data frame to canonical American
-#' Fisheries Society (AFS) species codes, appending a `species_code` column.
+#' Maps free-text species names in a data frame to three-letter species
+#' codes, appending a `species_code` column. The table's common names follow
+#' the American Fisheries Society (AFS) list; the codes are the package's
+#' own, since AFS standardises names, not codes.
 #' Matching is case-insensitive and checks both exact common names and
 #' comma-separated aliases bundled with the package.  Values that already
-#' look like a known AFS code (all-uppercase, 3 characters) are passed
+#' match a code in the table (case-insensitively) are passed
 #' through directly.  Unmatched values are left as `NA` with a `cli` warning
 #' listing the unrecognised inputs.
 #'
@@ -184,20 +186,32 @@
 #'
 #' Names that describe a group rather than one species (\code{"shad"},
 #' \code{"sunfish"}, \code{"bream"}, \code{"perch"}, \code{"salmon"},
-#' \code{"pike"}, \code{"crappie"}, \code{"catfish"}) are deliberately not
+#' \code{"pike"}, \code{"crappie"}, \code{"catfish"}, \code{"hybrid"}) are deliberately not
 #' mapped to any one species, because doing so would silently move one
 #' species' catch into another's total.  They come back `NA` with a warning;
 #' assign them a pooled code with `custom_codes` (e.g.
 #' \code{c("Sunfish" = "SUN-POOL")}).  Likewise \code{"blue channel"} is
-#' not matched, since it may mean a blue or a channel catfish.
+#' not matched, since it may mean a blue or a channel catfish, nor are
+#' names shared by species outside the table: \code{"specks"} and
+#' \code{"speckled trout"} (black crappie, brook trout, spotted seatrout) and
+#' \code{"pike-perch"} (usually zander, not walleye).
+#'
+#' **Hybrids are not their parents**
+#'
+#' Saugeye (\code{"SGE"}), tiger muskellunge (\code{"TIM"}) and hybrid
+#' striped bass (\code{"HYB"}) have their own rows. Folding a hybrid into a
+#' parent species would add its catch to the parent's total and leave the
+#' hybrid, which agencies stock and report separately, with none.
 #'
 #' **Handling species not in the AFS table**
 #'
 #' The AFS lookup covers common freshwater sport fish but cannot anticipate
 #' every project-specific entry.  Three common cases require `custom_codes`:
 #' \itemize{
-#'   \item **Hybrids** (e.g. Wiper = Striped Bass × White Bass) — no universal
-#'     AFS code; assign a project-defined code.
+#'   \item **Hybrids** other than the three in the table, or a project's own
+#'     code for one of them (e.g. Wiper = Striped Bass × White Bass, which the
+#'     table matches only as "hybrid striped bass", "sunshine bass" or
+#'     "palmetto bass") — assign a project-defined code.
 #'   \item **Pooled entries** (e.g. "Crappie" when species was not recorded to
 #'     species level) — use a code like \code{"CRP-POOL"} to signal the
 #'     aggregated nature of the record.
