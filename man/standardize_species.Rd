@@ -2,7 +2,7 @@
 % Please edit documentation in R/standardize-species.R
 \name{standardize_species}
 \alias{standardize_species}
-\title{Standardize species names to AFS codes}
+\title{Standardize species names to species codes}
 \usage{
 standardize_species(
   data,
@@ -45,11 +45,13 @@ Rows matched by neither \code{custom_codes} nor the built-in table receive
 \code{NA_character_}.
 }
 \description{
-Maps free-text species names in a data frame to canonical American
-Fisheries Society (AFS) species codes, appending a \code{species_code} column.
+Maps free-text species names in a data frame to three-letter species
+codes, appending a \code{species_code} column. The table's common names follow
+the American Fisheries Society (AFS) list; the codes are the package's
+own, since AFS standardises names, not codes.
 Matching is case-insensitive and checks both exact common names and
 comma-separated aliases bundled with the package.  Values that already
-look like a known AFS code (all-uppercase, 3 characters) are passed
+match a code in the table (case-insensitively) are passed
 through directly.  Unmatched values are left as \code{NA} with a \code{cli} warning
 listing the unrecognised inputs.
 }
@@ -58,20 +60,32 @@ listing the unrecognised inputs.
 
 Names that describe a group rather than one species (\code{"shad"},
 \code{"sunfish"}, \code{"bream"}, \code{"perch"}, \code{"salmon"},
-\code{"pike"}, \code{"crappie"}, \code{"catfish"}) are deliberately not
+\code{"pike"}, \code{"crappie"}, \code{"catfish"}, \code{"hybrid"}) are deliberately not
 mapped to any one species, because doing so would silently move one
 species' catch into another's total.  They come back \code{NA} with a warning;
 assign them a pooled code with \code{custom_codes} (e.g.
 \code{c("Sunfish" = "SUN-POOL")}).  Likewise \code{"blue channel"} is
-not matched, since it may mean a blue or a channel catfish.
+not matched, since it may mean a blue or a channel catfish, nor are
+names shared by species outside the table: \code{"specks"} and
+\code{"speckled trout"} (black crappie, brook trout, spotted seatrout) and
+\code{"pike-perch"} (usually zander, not walleye).
+
+\strong{Hybrids are not their parents}
+
+Saugeye (\code{"SGE"}), tiger muskellunge (\code{"TIM"}) and hybrid
+striped bass (\code{"HYB"}) have their own rows. Folding a hybrid into a
+parent species would add its catch to the parent's total and leave the
+hybrid, which agencies stock and report separately, with none.
 
 \strong{Handling species not in the AFS table}
 
 The AFS lookup covers common freshwater sport fish but cannot anticipate
 every project-specific entry.  Three common cases require \code{custom_codes}:
 \itemize{
-\item \strong{Hybrids} (e.g. Wiper = Striped Bass × White Bass) — no universal
-AFS code; assign a project-defined code.
+\item \strong{Hybrids} other than the three in the table, or a project's own
+code for one of them (e.g. Wiper = Striped Bass × White Bass, which the
+table matches only as "hybrid striped bass", "sunshine bass" or
+"palmetto bass") — assign a project-defined code.
 \item \strong{Pooled entries} (e.g. "Crappie" when species was not recorded to
 species level) — use a code like \code{"CRP-POOL"} to signal the
 aggregated nature of the record.
