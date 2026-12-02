@@ -1785,6 +1785,8 @@ resolve_count_col <- function(
     "correction_factor",
     "n_counts",
     "within_day_var",
+    # The count before period-length scaling, kept by add_counts() (GH #732).
+    observed_count_col(), # nolint: object_usage_linter
     # Written by derive_angler_count() to carry the party-size variance
     # component. The numeric ones sit beside the count, so without this they
     # would make an otherwise unambiguous table look ambiguous.
@@ -2804,7 +2806,9 @@ apply_schedule_p_period <- function(sched, user_vals, counts, design, period_len
 #'   recommended when `count_type = "instantaneous"`. Values must be positive
 #'   and finite. The column is dropped from `design$counts` after Ê_d is
 #'   computed (it must not be passed to `estimate_effort()` as a count
-#'   variable).
+#'   variable). The count as observed is kept in `.count_observed`, so
+#'   [combine_estimates()] can recognise one count series attached under two
+#'   period lengths (GH #732).
 #' @param unit_cols Optional character vector naming the columns that together
 #'   identify one sampling unit. When omitted, the unit is inferred from the
 #'   design: the PSU column plus any strata, section, and site columns.
@@ -3137,6 +3141,16 @@ add_counts <- function(
       error_call = rlang::current_env()
     )
     names(period_length_col_sel)
+  }
+
+  # `.count_observed` is written here, from the count, when T_d scales it
+  # (GH #732). One arriving with the data -- a table taken from another design,
+  # or a column named so -- would be read as this design's observations.
+  if (observed_count_col() %in% names(counts)) { # nolint: object_usage_linter
+    creel_abort(c(
+      "{.arg counts} has a column named {.field {observed_count_col()}}, which {.fn add_counts} reserves.",
+      "i" = "It holds a design's counts before period-length scaling. Drop it, or rename it, and attach again."
+    ), class = "creel_error_invalid_input")
   }
 
   # T_d is validated wherever it is supplied, not only on the progressive path.
@@ -3564,6 +3578,14 @@ add_counts <- function(
       counts[[period_length_col_name]]
   }
 
+  # The counts as observed, before T_d (or tau x kappa) turns them into effort.
+  # The scaling drops T_d, so without this column the observations could not be
+  # recovered, and combine_estimates() could not tell one count series attached
+  # under two period lengths from two independent series (GH #732).
+  if (!is.null(period_length_col_name)) {
+    counts[[observed_count_col()]] <- counts[[count_col_name]] # nolint: object_usage_linter
+  }
+
   # Compute progressive daily effort Ê_d = C × τ × κ (EFF-02)
   if (count_type == "progressive") {
     counts <- compute_progressive_effort(
@@ -3601,6 +3623,9 @@ add_counts <- function(
   }
   new_design$circuit_time <- circuit_time
   new_design$period_length_col <- period_length_col_name
+  # Which column `.count_observed` holds the observations of: an estimator may
+  # later point count_col at another, unscaled column (camera intercept_col).
+  new_design$count_observed_of <- if (is.null(period_length_col_name)) NULL else count_col_name
   # Recorded as supplied (a single number, or the name of a counts column) so
   # the design says which probability its daily effort was expanded by (GH #368).
   new_design$p_period <- if (is.null(p_period_vals)) NULL else attr(p_period_vals, "source")

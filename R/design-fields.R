@@ -24,6 +24,7 @@ creel_design_fields <- c(
   "derived_frame_cols", "steps", "warnings", "warning_id",
   # add_counts()
   "counts", "survey", "circuit_time", "count_calendar_dates", "count_col",
+  "count_observed_of", # GH #732
   "count_time_col", "count_type", "counts_are_effort", "effort_unit",
   "excluded_counts", "expansion", "n_counts_per_psu", "p_period",
   "period_length_col", "psu_col", "unit_cols", "validation",

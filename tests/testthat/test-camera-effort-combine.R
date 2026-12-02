@@ -347,3 +347,43 @@ test_that("CEC-14 calibrated camera effort is refused beside party-size-expanded
   expect_error(combine_estimates(cam, ground), class = "creel_error_combine_unsupported")
   expect_error(compare_estimates(ground, cam), class = "creel_error_combine_unsupported")
 })
+
+test_that("CEC-15: camera counts attached with and without a period length are one series (GH #732)", {
+  # The ratio cancels T_d, so the two estimates are in the same unit and were
+  # summed as independent: stored counts 27, 38, 37 became 324, 456, 444.
+  ca <- cec_counts(1)
+  a <- cec_ratio(ca, cec_interviews(ca, 1, 3))
+  cb <- ca
+  cb$hrs <- 12
+  b <- suppressWarnings(est_effort_camera(
+    suppressWarnings(add_counts(cec_design(cb), cb, period_length_col = hrs)),
+    interviews = cec_interviews(ca, 2, 3), n_anglers = "party_size"
+  ))
+  expect_error(combine_estimates(a, b), class = "creel_error_combine_shared_counts")
+})
+
+test_that("CEC-16: with intercept_col, the column compared is the one the estimate used, not the scaled one", {
+  # add_counts() scales and records ingress_count; the estimate uses the
+  # unscaled intercept_n. Comparing .count_observed (ingress_count) would pass
+  # a shared intercept series as independent.
+  ca <- cec_counts(1L)
+  ca$intercept_n <- ca$ingress_count
+  ca$hrs <- 12
+  cb <- ca
+  cb$ingress_count <- ca$ingress_count + 500L
+  fit <- function(counts, seed) {
+    suppressWarnings(est_effort_camera(
+      suppressWarnings(add_counts(cec_design(counts), counts, count_col = "ingress_count", period_length_col = hrs)),
+      interviews = cec_interviews(counts, seed), n_anglers = "party_size",
+      intercept_col = "intercept_n"
+    ))
+  }
+  a <- fit(ca, 11L)
+  b <- fit(cb, 22L)
+  expect_identical(a$design$count_observed_of, "ingress_count")
+  expect_error(combine_estimates(a, b), class = "creel_error_combine_shared_counts")
+  # And independent intercept series over one shared ingress series combine.
+  cc <- ca
+  cc$intercept_n <- ca$intercept_n + 700L
+  expect_s3_class(suppressWarnings(combine_estimates(a, fit(cc, 33L))), "creel_estimates")
+})
