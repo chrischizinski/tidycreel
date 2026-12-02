@@ -15,6 +15,7 @@ A named list of character vectors, or one character vector when
 \code{column} is given.
 }
 \description{
+TEMPORARY #729 CI EXPERIMENT -- REVERT: \eqn{\tidycreelundefinedmacro{1}}.
 The exact values \code{tidycreel} matches on for the three columns whose meaning
 is a fixed vocabulary rather than a number: \code{trip_status}, \code{catch_type} and
 \code{length_type}. Every downstream filter compares against these literals, so a
