@@ -1561,7 +1561,8 @@
   * camera ratio effort, which cancels T_d, with and without one.
 
   `add_counts()` now keeps the observed count in a `.count_observed` column
-  whenever it scales the counts. Parts whose designs were built before it
+  whenever it scales the counts, and refuses a counts table that already
+  carries one. Parts whose designs were built before it
   existed are refused (`creel_error_combine_provenance_unknown`); rebuild
   them with `add_counts()`. Estimates and standard errors are unchanged.
 
