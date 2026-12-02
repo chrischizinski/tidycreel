@@ -2141,6 +2141,20 @@
   [`add_counts()`](https://chrischizinski.com/tidycreel/dev/reference/add_counts.md).
   Estimates and standard errors are unchanged.
 
+- [`est_effort_camera_mi()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera_mi.md)
+  attaches each completed data set with the column
+  [`impute_camera_counts()`](https://chrischizinski.com/tidycreel/dev/reference/impute_camera_counts.md)
+  filled as the count
+  ([\#730](https://github.com/chrischizinski/tidycreel/issues/730)). It
+  left
+  [`add_counts()`](https://chrischizinski.com/tidycreel/dev/reference/add_counts.md)
+  to guess, which refused counts that carried a second count column, so
+  `intercept_col` failed on the imputation path whenever an imputed
+  `intercept_n` sat beside `ingress_count`. The result now records the
+  column it estimated, so
+  [`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
+  compares those counts.
+
 - [`est_effort_camera()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera.md)
   and
   [`est_effort_camera_mi()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera_mi.md)
