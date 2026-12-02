@@ -234,11 +234,12 @@ check_interview_coverage <- function(design, periods = NULL, fishing_hours = NUL
   plan <- coverage_plan(strata, blocks, win_p, win_f, strata_dates)
   data <- coverage_data(design, strata, strata_cols, blocks, ds, use_trips)
   summary <- coverage_summary(plan, data, strata, strata_cols, design, use_trips)
+  dated <- attr(plan, "by_date")
 
   structure(
     list(
       plan = coverage_finish(plan, strata_cols, ds),
-      plan_by_date = if (is.null(attr(plan, "by_date"))) NULL else coverage_finish(attr(plan, "by_date"), strata_cols, ds),
+      plan_by_date = if (is.null(dated)) NULL else coverage_finish(dated, strata_cols, ds),
       data = coverage_finish(data, strata_cols, ds),
       summary = summary,
       block = block,
