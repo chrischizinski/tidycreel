@@ -520,6 +520,11 @@ test_that("a design scaled before observed counts were kept is refused, not comp
   old$design$counts$.count_observed <- NULL
   expect_error(combine_estimates(old, south()), class = "creel_error_combine_provenance_unknown") # nolint: object_usage_linter
   expect_error(combine_estimates(south(), old), class = "creel_error_combine_provenance_unknown") # nolint: object_usage_linter
+  # An older design has no marker, even when its own count column happens to
+  # be named like the record: that column was scaled.
+  no_marker <- north()
+  no_marker$design$count_observed_of <- NULL
+  expect_error(combine_estimates(no_marker, south()), class = "creel_error_combine_provenance_unknown") # nolint: object_usage_linter
 })
 
 test_that("unscaled counts are observed counts: no extra column", {

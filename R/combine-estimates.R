@@ -628,8 +628,11 @@ check_shared_rows <- function(parts, tables, call) {
   if ("counts" %in% tables) {
     unknown <- which(vapply(designs, function(ds) {
       any(vapply(ds, function(d) {
+        # The marker as well as the column: a count column the user named
+        # `.count_observed` on an older design is a scaled column, not a record.
         !is.null(d$period_length_col) && is.data.frame(d$counts) &&
-          !observed_count_col() %in% names(d$counts) # nolint: object_usage_linter
+          (is.null(d$count_observed_of) ||
+             !observed_count_col() %in% names(d$counts)) # nolint: object_usage_linter
       }, logical(1)))
     }, logical(1)))
     if (length(unknown) > 0L) {
