@@ -347,3 +347,17 @@ test_that("CEC-14 calibrated camera effort is refused beside party-size-expanded
   expect_error(combine_estimates(cam, ground), class = "creel_error_combine_unsupported")
   expect_error(compare_estimates(ground, cam), class = "creel_error_combine_unsupported")
 })
+
+test_that("CEC-15: camera counts attached with and without a period length are one series (GH #732)", {
+  # The ratio cancels T_d, so the two estimates are in the same unit and were
+  # summed as independent: stored counts 27, 38, 37 became 324, 456, 444.
+  ca <- cec_counts(1)
+  a <- cec_ratio(ca, cec_interviews(ca, 1, 3))
+  cb <- ca
+  cb$hrs <- 12
+  b <- suppressWarnings(est_effort_camera(
+    suppressWarnings(add_counts(cec_design(cb), cb, period_length_col = hrs)),
+    interviews = cec_interviews(ca, 2, 3), n_anglers = "party_size"
+  ))
+  expect_error(combine_estimates(a, b), class = "creel_error_combine_shared_counts")
+})

@@ -75,7 +75,9 @@ when \code{count_type = "progressive"} (CNT-05), optional but strongly
 recommended when \code{count_type = "instantaneous"}. Values must be positive
 and finite. The column is dropped from \code{design$counts} after Ê_d is
 computed (it must not be passed to \code{estimate_effort()} as a count
-variable).}
+variable). The count as observed is kept in \code{.count_observed}, so
+\code{\link[=combine_estimates]{combine_estimates()}} can recognise one count series attached under two
+period lengths (GH #732).}
 
 \item{unit_cols}{Optional character vector naming the columns that together
 identify one sampling unit. When omitted, the unit is inferred from the

@@ -486,3 +486,45 @@ test_that("a part with no design cannot be checked and is refused", {
   b$design <- NULL
   expect_error(combine_estimates(north(), b), class = "creel_error_combine_provenance_unknown") # nolint: object_usage_linter
 })
+
+# ---- counts compared as observed (GH #732) -----------------------------------
+# add_counts(period_length_col = ) stores C x T_d and drops T_d. Compared on the
+# stored values, one count series attached under two period lengths matched
+# nothing, so its two estimates were summed as independent and the SE left out
+# the covariance of the shared counts.
+
+test_that("one count series under two period lengths is refused as shared counts", {
+  counts <- c(12, 30, 9, 25, 14, 33)
+  ten <- ce_counts(counts)
+  ten$shift_hours <- 10
+  d <- creel_design(ce_calendar(), date = date, strata = day_type) # nolint: object_usage_linter
+  a <- north() # the same counts at 8 hours
+  b <- q(estimate_effort(add_counts(d, ten, period_length_col = shift_hours))) # nolint: object_usage_linter
+  # Not one stored value in common; the observations are identical.
+  expect_false(any(a$design$counts$anglers %in% b$design$counts$anglers))
+  expect_identical(b$design$counts$.count_observed, counts)
+  expect_error(combine_estimates(a, b), class = "creel_error_combine_shared_counts") # nolint: object_usage_linter
+  expect_error(compare_estimates(a, b), class = "creel_error_combine_shared_counts") # nolint: object_usage_linter
+})
+
+test_that("independent counts under different period lengths still combine", {
+  ten <- ce_counts(c(4, 11, 6, 15, 5, 12))
+  ten$shift_hours <- 10
+  d <- creel_design(ce_calendar(), date = date, strata = day_type) # nolint: object_usage_linter
+  b <- q(estimate_effort(add_counts(d, ten, period_length_col = shift_hours))) # nolint: object_usage_linter
+  expect_s3_class(combine_estimates(north(), b), "creel_estimates") # nolint: object_usage_linter
+})
+
+test_that("a design scaled before observed counts were kept is refused, not compared on scaled values", {
+  old <- north()
+  old$design$counts$.count_observed <- NULL
+  expect_error(combine_estimates(old, south()), class = "creel_error_combine_provenance_unknown") # nolint: object_usage_linter
+  expect_error(combine_estimates(south(), old), class = "creel_error_combine_provenance_unknown") # nolint: object_usage_linter
+})
+
+test_that("unscaled counts are observed counts: no extra column", {
+  d <- creel_design(ce_calendar(), date = date, strata = day_type) # nolint: object_usage_linter
+  d <- q(add_counts(d, ce_counts(c(4, 11, 6, 15, 5, 12))[c("date", "day_type", "anglers")])) # nolint: object_usage_linter
+  expect_false(".count_observed" %in% names(d$counts))
+  expect_null(d$period_length_col)
+})

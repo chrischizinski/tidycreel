@@ -41,8 +41,12 @@ two rates;
 component, read from \code{x$provenance}, or a part's provenance is unknown;
 \item one part's interviews (for rates and totals) or counts (for effort and
 totals) are all contained in another's -- the same data behind both
-parts. A partial overlap raises the warning
-\code{creel_warning_combine_partial_overlap} with the number of shared rows;
+parts. Counts are compared as observed, before \code{period_length_col}
+scaled them, so one count series attached under two period lengths is
+still one series (GH #732); a part whose design predates that record is
+refused as \code{creel_error_combine_provenance_unknown}. A partial overlap
+raises the warning \code{creel_warning_combine_partial_overlap} with the
+number of shared rows;
 \item with \code{by}, a group is present in one part and absent from another. An
 absent group is unknown, not zero: supply a zero row if it is a real zero.
 }

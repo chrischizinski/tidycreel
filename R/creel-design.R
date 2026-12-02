@@ -1785,6 +1785,8 @@ resolve_count_col <- function(
     "correction_factor",
     "n_counts",
     "within_day_var",
+    # The count before period-length scaling, kept by add_counts() (GH #732).
+    observed_count_col(), # nolint: object_usage_linter
     # Written by derive_angler_count() to carry the party-size variance
     # component. The numeric ones sit beside the count, so without this they
     # would make an otherwise unambiguous table look ambiguous.
@@ -2804,7 +2806,9 @@ apply_schedule_p_period <- function(sched, user_vals, counts, design, period_len
 #'   recommended when `count_type = "instantaneous"`. Values must be positive
 #'   and finite. The column is dropped from `design$counts` after Ê_d is
 #'   computed (it must not be passed to `estimate_effort()` as a count
-#'   variable).
+#'   variable). The count as observed is kept in `.count_observed`, so
+#'   [combine_estimates()] can recognise one count series attached under two
+#'   period lengths (GH #732).
 #' @param unit_cols Optional character vector naming the columns that together
 #'   identify one sampling unit. When omitted, the unit is inferred from the
 #'   design: the PSU column plus any strata, section, and site columns.
@@ -3562,6 +3566,14 @@ add_counts <- function(
   if (!is.null(period_length_col_name) && has_expansion) {
     counts[["expansion_basis"]] <- counts[["expansion_basis"]] *
       counts[[period_length_col_name]]
+  }
+
+  # The counts as observed, before T_d (or tau x kappa) turns them into effort.
+  # The scaling drops T_d, so without this column the observations could not be
+  # recovered, and combine_estimates() could not tell one count series attached
+  # under two period lengths from two independent series (GH #732).
+  if (!is.null(period_length_col_name)) {
+    counts[[observed_count_col()]] <- counts[[count_col_name]] # nolint: object_usage_linter
   }
 
   # Compute progressive daily effort Ê_d = C × τ × κ (EFF-02)

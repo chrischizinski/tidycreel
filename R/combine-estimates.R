@@ -25,8 +25,12 @@
 #'   component, read from `x$provenance`, or a part's provenance is unknown;
 #' * one part's interviews (for rates and totals) or counts (for effort and
 #'   totals) are all contained in another's -- the same data behind both
-#'   parts. A partial overlap raises the warning
-#'   `creel_warning_combine_partial_overlap` with the number of shared rows;
+#'   parts. Counts are compared as observed, before `period_length_col`
+#'   scaled them, so one count series attached under two period lengths is
+#'   still one series (GH #732); a part whose design predates that record is
+#'   refused as `creel_error_combine_provenance_unknown`. A partial overlap
+#'   raises the warning `creel_warning_combine_partial_overlap` with the
+#'   number of shared rows;
 #' * with `by`, a group is present in one part and absent from another. An
 #'   absent group is unknown, not zero: supply a zero row if it is a real zero.
 #'
@@ -567,6 +571,12 @@ combine_role_frame <- function(design, tbl) {
       status = design$trip_status_col
     )
   }
+  # Counts are compared as observed: scaled by each design's own period length,
+  # one series attached two ways never matched itself (GH #732).
+  if (tbl == "counts" && isTRUE(roles[["count"]] %in% names(df)) &&
+        observed_count_col() %in% names(df)) { # nolint: object_usage_linter
+    roles[["count"]] <- observed_count_col() # nolint: object_usage_linter
+  }
   roles <- roles[!is.na(roles) & roles %in% names(df)]
   out <- lapply(roles, function(col) df[[col]])
   names(out) <- names(roles)
@@ -608,6 +618,30 @@ check_shared_rows <- function(parts, tables, call) {
       ),
       class = "creel_error_combine_provenance_unknown", call = call
     )
+  }
+  # A design whose counts were scaled by a period length before the observed
+  # counts were kept (GH #732) can only be compared on the scaled values, which
+  # differ for one series under two period lengths.
+  if ("counts" %in% tables) {
+    unknown <- which(vapply(designs, function(ds) {
+      any(vapply(ds, function(d) {
+        !is.null(d$period_length_col) && is.data.frame(d$counts) &&
+          !observed_count_col() %in% names(d$counts) # nolint: object_usage_linter
+      }, logical(1)))
+    }, logical(1)))
+    if (length(unknown) > 0L) {
+      creel_abort( # nolint: object_usage_linter
+        c(
+          "Part{?s} {unknown} {?was/were} built before tidycreel kept the observed counts.",
+          "x" = paste(
+            "Their counts are stored scaled by the period length, so one count series",
+            "attached under two period lengths cannot be told from two."
+          ),
+          "i" = "Rebuild the design with {.fn add_counts} and estimate again."
+        ),
+        class = "creel_error_combine_provenance_unknown", call = call
+      )
+    }
   }
   # Every refusal is found before any warning is raised, so a call that is
   # refused does not also warn about a partial overlap elsewhere.

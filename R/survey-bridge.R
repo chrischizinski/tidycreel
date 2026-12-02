@@ -1305,6 +1305,14 @@ compute_progressive_effort <- function(counts, count_var, period_length_col, cir
   counts
 }
 
+#' Name of the column holding the counts as observed, before T_d scaling
+#'
+#' Internal (GH #732). add_counts() writes it whenever `period_length_col`
+#' scales the count into effort, so a design keeps what was counted.
+#' @keywords internal
+#' @noRd
+observed_count_col <- function() ".count_observed"
+
 #' Apply the period length T_d to instantaneous counts (Ê_d = C̄_d × T_d)
 #'
 #' An instantaneous count estimates the number of anglers present at one moment,
@@ -1728,7 +1736,7 @@ warn_tier2_issues <- function(design) {
   psu_col <- design$psu_col
 
   # Identify count variable(s): numeric columns that are not design metadata
-  excluded_cols <- c(date_col, strata_cols, psu_col)
+  excluded_cols <- c(date_col, strata_cols, psu_col, observed_count_col())
   numeric_cols <- names(counts_data)[vapply(counts_data, is.numeric, logical(1L))]
   count_vars <- setdiff(numeric_cols, excluded_cols)
 
