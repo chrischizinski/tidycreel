@@ -2,7 +2,7 @@
 % Please edit documentation in R/standardize-species.R
 \name{standardize_species}
 \alias{standardize_species}
-\title{Standardize species names to AFS codes}
+\title{Standardize species names to species codes}
 \usage{
 standardize_species(
   data,
@@ -45,11 +45,13 @@ Rows matched by neither \code{custom_codes} nor the built-in table receive
 \code{NA_character_}.
 }
 \description{
-Maps free-text species names in a data frame to canonical American
-Fisheries Society (AFS) species codes, appending a \code{species_code} column.
+Maps free-text species names in a data frame to three-letter species
+codes, appending a \code{species_code} column. The table's common names follow
+the American Fisheries Society (AFS) list; the codes are the package's
+own, since AFS standardises names, not codes.
 Matching is case-insensitive and checks both exact common names and
 comma-separated aliases bundled with the package.  Values that already
-look like a known AFS code (all-uppercase, 3 characters) are passed
+match a code in the table (case-insensitively) are passed
 through directly.  Unmatched values are left as \code{NA} with a \code{cli} warning
 listing the unrecognised inputs.
 }
@@ -73,9 +75,7 @@ names shared by species outside the table: \code{"specks"} and
 Saugeye (\code{"SGE"}), tiger muskellunge (\code{"TIM"}) and hybrid
 striped bass (\code{"HYB"}) have their own rows. Folding a hybrid into a
 parent species would add its catch to the parent's total and leave the
-hybrid, which agencies stock and report separately, with none. These
-three codes are the package's own: AFS names species but publishes no
-three-letter codes for them.
+hybrid, which agencies stock and report separately, with none.
 
 \strong{Handling species not in the AFS table}
 
