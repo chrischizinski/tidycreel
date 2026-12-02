@@ -308,11 +308,61 @@ test_that("SPSZ-42: a group label can be pooled via custom_codes", {
 
 test_that("SPSZ-43: every code and common name in the table is unique to one species", {
   lkp <- tidycreel:::.afs_lookup
-  # CHS/CHN both name chinook salmon (pre-existing); allow that one pair only.
   dup_codes <- lkp$afs_code[duplicated(lkp$afs_code)]
   expect_length(dup_codes, 0L)
   aliases <- unlist(strsplit(lkp$aliases, ";"))
   dup_alias <- unique(trimws(tolower(aliases[duplicated(trimws(tolower(aliases)))])))
   # An alias on two rows silently resolves to whichever comes first.
-  expect_setequal(dup_alias, c("king salmon", "chinook", "tyee"))
+  expect_length(dup_alias, 0L)
+  expect_false(anyDuplicated(tolower(lkp$common_name)) > 0L)
+})
+
+# GH #726: names that belong to another taxon must not land in a parent or
+# look-alike species' total.
+
+test_that("SPSZ-44: hybrids get their own codes, not their parent species'", {
+  # Saugeye (walleye x sauger) and tiger muskie (muskellunge x northern pike)
+  # are stocked and reported separately; folding them into WAE or MUE
+  # inflated the parent's total and erased the hybrid's.
+  res <- standardize_species(data.frame(
+    species = c("Saugeye", "tiger muskie", "Tiger Musky", "Tiger Muskellunge", "walleye", "muskie")
+  ))
+  expect_equal(res$species_code, c("SGE", "TIM", "TIM", "TIM", "WAE", "MUE"))
+})
+
+test_that("SPSZ-45: a bare 'hybrid' is a group label, not hybrid striped bass", {
+  # It may be a saugeye, a tiger muskie, a wiper ...
+  expect_warning(
+    res <- standardize_species(data.frame(species = c("hybrid", "sunshine bass"))),
+    class = "creel_warning_species_unmatched"
+  )
+  expect_equal(res$species_code, c(NA, "HYB"))
+})
+
+test_that("SPSZ-46: names shared with species outside the table come back NA", {
+  # specks / speckled trout: black crappie, brook trout or spotted seatrout;
+  # pike-perch: usually zander, a different Sander species.
+  amb <- c("specks", "speckled trout", "pike-perch")
+  expect_warning(
+    res <- standardize_species(data.frame(species = amb)),
+    class = "creel_warning_species_unmatched"
+  )
+  expect_true(all(is.na(res$species_code)))
+  # The species themselves still match by name.
+  res <- standardize_species(data.frame(species = c("black crappie", "brook trout", "walleye")))
+  expect_equal(res$species_code, c("BPS", "BKT", "WAE"))
+})
+
+test_that("SPSZ-47: chinook has one code, and the bird is gone", {
+  res <- standardize_species(data.frame(species = c("chinook", "king salmon", "Chinook Salmon", "CHS")))
+  expect_equal(res$species_code, rep("CHS", 4))
+  # CHN and CAS are no longer codes of the table: passed through as unmatched.
+  expect_warning(
+    res <- standardize_species(data.frame(species = c("CHN", "CAS", "caspian tern", "tern"))),
+    class = "creel_warning_species_unmatched"
+  )
+  expect_true(all(is.na(res$species_code)))
+  # A project that used them maps them itself.
+  res <- standardize_species(data.frame(species = "CHN"), custom_codes = c(CHN = "CHN"))
+  expect_equal(res$species_code, "CHN")
 })

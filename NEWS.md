@@ -10,6 +10,21 @@
 
 ## Breaking changes
 
+* `standardize_species()` no longer files one taxon's catch under another
+  (#726). Saugeye and tiger muskellunge were aliases of walleye and
+  muskellunge, which inflated the parent species' totals and left the
+  hybrids, which agencies stock and report separately, with none. They now
+  have their own codes, `SGE` and `TIM`.
+  * A bare `"hybrid"` no longer means hybrid striped bass (`HYB`), and
+    `"specks"`, `"speckled trout"` and `"pike-perch"` are no longer matched,
+    since each also names a species outside the table. These return `NA`
+    and warn.
+  * The duplicate chinook code `CHN` is removed (`CHS` remains, as before
+    for every name match).
+  * The `CAS` row, caspian tern, is removed: it is a bird.
+  * Data carrying `CHN` or `CAS` as codes can keep them through
+    `custom_codes`.
+
 * `summarize_cws_rates()`, `summarize_hws_rates()`, `summarize_rws_rates()`
   and `summarize_successful_parties()` refuse a recorded `species_sought`
   value that no catch row carries, of any fate
