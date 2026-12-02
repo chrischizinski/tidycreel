@@ -63,11 +63,6 @@ jobs:
       - uses: r-lib/actions/setup-tinytex@v2
         if: matrix.config.manual
 
-      # Packages R's Rd2pdf needs that the TinyTeX bundle lacks.
-      - name: Install LaTeX packages for the reference manual
-        if: matrix.config.manual
-        run: tlmgr install inconsolata
-
       - uses: r-lib/actions/check-r-package@v2
         with:
           upload-snapshots: true
