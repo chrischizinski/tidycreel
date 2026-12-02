@@ -24,9 +24,15 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - {os: ubuntu-24.04, label: ubuntu-latest, r: 'release'}
-          - {os: macos-latest, label: macos-latest, r: 'release'}
-          - {os: windows-latest, label: windows-latest, r: 'release'}
+          # `manual: true` builds the PDF reference manual on that runner (GH
+          # #729). check-r-package passes --no-manual by default, so without it
+          # CI went green on a package whose manual does not compile -- the
+          # failure Win-Builder found in GH #358. One runner is enough: whether
+          # the manual compiles does not depend on the OS, and TinyTeX costs
+          # a few minutes.
+          - {os: ubuntu-24.04, label: ubuntu-latest, r: 'release', manual: true}
+          - {os: macos-latest, label: macos-latest, r: 'release', manual: false}
+          - {os: windows-latest, label: windows-latest, r: 'release', manual: false}
 
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
@@ -54,7 +60,14 @@ jobs:
           extra-packages: any::rcmdcheck
           needs: check
 
+      - uses: r-lib/actions/setup-tinytex@v2
+        if: matrix.config.manual
+
       - uses: r-lib/actions/check-r-package@v2
         with:
           upload-snapshots: true
+          # build_args keeps --no-manual: that is `R CMD build`, which only
+          # decides whether a PDF manual ships in the tarball. Whether it
+          # compiles is checked by `R CMD check`, through `args`.
           build_args: 'c("--no-manual","--compact-vignettes=gs+qpdf")'
+          args: ${{ matrix.config.manual && 'c("--as-cran")' || 'c("--no-manual", "--as-cran")' }}
