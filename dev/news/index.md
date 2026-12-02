@@ -1025,6 +1025,18 @@
 
 ### New features
 
+- [`check_interview_coverage()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_coverage.md)
+  accepts `periods` and `fishing_hours` that vary by date, such as the
+  output of
+  [`daylight_shifts()`](https://chrischizinski.com/tidycreel/dev/reference/daylight_shifts.md)
+  ([\#712](https://github.com/chrischizinski/tidycreel/issues/712)).
+  They were refused. The plan layer is now evaluated on every calendar
+  date of each stratum. A block counts as not interviewable if any date
+  leaves it uncovered, so the gap is not averaged away. The new
+  `share_dates_not_interviewable` column gives the share of dates, and
+  the new `plan_by_date` element lists which ones. `plan` also gains
+  `n_dates`. With undated inputs every existing number is unchanged.
+
 - [`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
   and
   [`compare_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/compare_estimates.md)

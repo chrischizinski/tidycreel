@@ -41,15 +41,17 @@ check_interview_coverage(
   any of the design's strata columns to give each stratum its own
   periods; rows without them apply to every stratum. Any other column is
   refused, so a misspelt stratum cannot quietly apply a row to every
-  stratum. Periods that vary by date (a `date` column, as from
-  [`daylight_shifts()`](https://chrischizinski.com/tidycreel/dev/reference/daylight_shifts.md))
-  are not supported yet.
+  stratum. Periods that vary by date, as from
+  [`daylight_shifts()`](https://chrischizinski.com/tidycreel/dev/reference/daylight_shifts.md),
+  carry a `date` column: each row then applies to its date only, and
+  every calendar date of the design needs rows (rows for other dates are
+  ignored). See "Periods that vary by date".
 
 - fishing_hours:
 
   `NULL`, a character vector `c(start, end)` as `"HH:MM"` applying to
   every stratum, or a data frame with `start_time`, `end_time` and
-  optionally strata columns, as for `periods`.
+  optionally strata columns and a `date` column, as for `periods`.
 
 - block:
 
@@ -70,8 +72,17 @@ A `creel_coverage_report`, a list with:
 - plan:
 
   One row per stratum and block: `block_start`, `block_end` (`"HH:MM"`
-  on the survey-day clock), `in_fishing_day`, and `interviewable`
-  (`TRUE`, `FALSE`, or `NA` without `periods` and `fishing_hours`).
+  on the survey-day clock), `n_dates` (the stratum's calendar dates),
+  `in_fishing_day` (on any date), `interviewable` (`TRUE`, `FALSE` if
+  not interviewable on any date, or `NA` without `periods` and
+  `fishing_hours`), and `share_dates_not_interviewable`.
+
+- plan_by_date:
+
+  When both `periods` and `fishing_hours` are given and either varies by
+  date, one row per stratum, date and block, with that date's
+  `in_fishing_day` and `interviewable`; otherwise `NULL`. Without both,
+  the plan is unknown on every date, as in `plan`.
 
 - data:
 
@@ -84,7 +95,8 @@ A `creel_coverage_report`, a list with:
   One row per stratum: `n_interviews` (of the trips in `use_trips`),
   `n_no_clock_time`, `effort_share_in_data_gaps`,
   `fishing_hours_not_interviewable` (minutes inside the fishing day
-  only) and `effort_share_not_interviewable`.
+  only; the mean per date when the plan varies by date) and
+  `effort_share_not_interviewable`.
 
 - block:
 
@@ -150,6 +162,25 @@ this kind.
 
 Times are read on the survey-day clock, so a night creel's blocks run
 past midnight from its `day_start`.
+
+## Periods that vary by date
+
+When shifts follow daylight, a block can be interviewable on some dates
+of a stratum and not on others: the first evening hour is inside the PM
+shift in June and after it in September. The plan layer is then
+evaluated on every calendar date of the stratum, and a block is reported
+`interviewable = FALSE` if **any** date leaves it in the fishing day
+with no period that date could draw. Averaging over the dates would hide
+a zero-probability gap behind the dates that cover it.
+`share_dates_not_interviewable` says on what share of the dates the
+block is fished, and `plan_by_date` says on which.
+
+The summary's `fishing_hours_not_interviewable` is then the mean per
+date. `effort_share_not_interviewable` weights each block's counted
+effort by its share of uncovered dates. The counts are pooled over the
+sampled days, so this treats a block's effort as spread evenly over the
+dates it is fished. If the uncovered dates are the busy ones, it
+understates the gap.
 
 ## References
 
