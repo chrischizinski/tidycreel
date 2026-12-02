@@ -123,6 +123,9 @@ already expanded by each day's period length; effort shares across blocks
 are then comparable only when that expansion is similar across the days a
 block was counted on.
 }
+
+Times are read on the survey-day clock, so a night creel's blocks run past
+midnight from its \code{day_start}.
 }
 
 \section{Periods that vary by date}{
@@ -133,17 +136,14 @@ stratum and not on others: the first evening hour is inside the PM shift in
 June and after it in September. The plan layer is then evaluated on every
 calendar date of the stratum, and a block is reported \code{interviewable = FALSE} if \strong{any} date leaves it in the fishing day with no period that
 date could draw. Averaging over the dates would hide a zero-probability gap
-behind the dates that cover it. \code{share_dates_not_interviewable} says on how
-many, and \code{plan_by_date} says on which.
+behind the dates that cover it. \code{share_dates_not_interviewable} says on what
+share of the dates the block is fished, and \code{plan_by_date} says on which.
 
 The summary's \code{fishing_hours_not_interviewable} is then the mean per date.
 \code{effort_share_not_interviewable} weights each block's counted effort by its
 share of uncovered dates. The counts are pooled over the sampled days, so
-this treats a block's effort as spread evenly over the stratum's dates. If
+this treats a block's effort as spread evenly over the dates it is fished. If
 the uncovered dates are the busy ones, it understates the gap.
-
-Times are read on the survey-day clock, so a night creel's blocks run past
-midnight from its \code{day_start}.
 }
 
 \examples{

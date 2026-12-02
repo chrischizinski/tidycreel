@@ -55,6 +55,9 @@
 #'   are then comparable only when that expansion is similar across the days a
 #'   block was counted on.
 #'
+#' Times are read on the survey-day clock, so a night creel's blocks run past
+#' midnight from its `day_start`.
+#'
 #' @section Periods that vary by date:
 #'
 #' When shifts follow daylight, a block can be interviewable on some dates of a
@@ -63,17 +66,14 @@
 #' calendar date of the stratum, and a block is reported `interviewable =
 #' FALSE` if **any** date leaves it in the fishing day with no period that
 #' date could draw. Averaging over the dates would hide a zero-probability gap
-#' behind the dates that cover it. `share_dates_not_interviewable` says on how
-#' many, and `plan_by_date` says on which.
+#' behind the dates that cover it. `share_dates_not_interviewable` says on what
+#' share of the dates the block is fished, and `plan_by_date` says on which.
 #'
 #' The summary's `fishing_hours_not_interviewable` is then the mean per date.
 #' `effort_share_not_interviewable` weights each block's counted effort by its
 #' share of uncovered dates. The counts are pooled over the sampled days, so
-#' this treats a block's effort as spread evenly over the stratum's dates. If
+#' this treats a block's effort as spread evenly over the dates it is fished. If
 #' the uncovered dates are the busy ones, it understates the gap.
-#'
-#' Times are read on the survey-day clock, so a night creel's blocks run past
-#' midnight from its `day_start`.
 #'
 #' @param design A `creel_design` with `survey_type = "instantaneous"`, counts
 #'   and interviews attached. Bus-route and ice designs are refused: their
@@ -290,7 +290,8 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds, strata_dates) {
       class = c("creel_error_coverage_input", "creel_error_invalid_input")
     )
   }
-  by_date <- "date" %in% names(tbl)
+  # A design may have a stratum named `date`; then the column matches strata.
+  by_date <- "date" %in% names(tbl) && !"date" %in% strata_cols
   if (by_date) {
     tdate <- tryCatch(as.Date(tbl$date), error = function(e) rep(as.Date(NA), nrow(tbl)))
     if (anyNA(tdate)) {
@@ -299,6 +300,10 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds, strata_dates) {
         class = c("creel_error_coverage_input", "creel_error_invalid_input")
       )
     }
+    # Rows for dates outside the calendar are ignored, so not checked either.
+    keep_rows <- tdate %in% unlist(strata_dates, use.names = FALSE)
+    tbl <- tbl[keep_rows, , drop = FALSE]
+    tdate <- tdate[keep_rows]
   }
   # A column that is neither a time, a generate_schedule() period column nor a
   # stratum of the design is most likely a misspelt stratum, which would
@@ -350,25 +355,6 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds, strata_dates) {
     tbl[rows, c(".s", ".e", ".date"), drop = FALSE]
   })
   names(out) <- strata$.key
-  if (by_date) {
-    # A date with no row would otherwise read as a day with no periods (or no
-    # fishing), which is a claim the table never made.
-    undated <- unlist(lapply(strata$.key, function(k) {
-      d <- strata_dates[[k]]
-      as.character(d[!d %in% out[[k]]$.date])
-    }))
-    if (length(undated) > 0L) {
-      creel_abort(
-        c(
-          "{.arg {arg}} has no row for {length(undated)} calendar date{?s} of the design.",
-          "x" = "Missing: {.val {utils::head(undated, 10)}}{if (length(undated) > 10) ' ...' else ''}.",
-          "i" = "A date-specific table (e.g. from {.fn daylight_shifts}) must cover every calendar date: \
-                 the plan layer asks what could be drawn on each."
-        ),
-        class = c("creel_error_coverage_input", "creel_error_invalid_input")
-      )
-    }
-  }
   attr(out, "by_date") <- by_date
   missing <- strata$.key[vapply(out, nrow, integer(1)) == 0L]
   if (length(missing) > 0L) {
@@ -379,6 +365,28 @@ coverage_windows <- function(tbl, arg, strata, strata_cols, ds, strata_dates) {
       ),
       class = c("creel_error_coverage_input", "creel_error_invalid_input")
     )
+  }
+  if (by_date) {
+    # A date with no row would otherwise read as a day with no periods (or no
+    # fishing), which is a claim the table never made.
+    undated <- lapply(strata$.key, function(k) {
+      d <- strata_dates[[k]]
+      as.character(d[!d %in% out[[k]]$.date])
+    })
+    gaps <- unique(unlist(undated))
+    if (length(gaps) > 0L) {
+      where <- gsub("\u001f", " / ", strata$.key[lengths(undated) > 0L], fixed = TRUE) # nolint: object_usage_linter
+      creel_abort(
+        c(
+          "{.arg {arg}} has no row for {length(gaps)} calendar date{?s} of the design.",
+          "x" = "Missing: {.val {utils::head(gaps, 10)}}{if (length(gaps) > 10) ' ...' else ''}.",
+          "x" = "Strata: {.val {where}}.",
+          "i" = "A date-specific table (e.g. from {.fn daylight_shifts}) must cover every calendar date: \\
+                 the plan layer asks what could be drawn on each."
+        ),
+        class = c("creel_error_coverage_input", "creel_error_invalid_input")
+      )
+    }
   }
   out
 }
@@ -417,13 +425,17 @@ coverage_plan <- function(strata, blocks, win_p, win_f, strata_dates) {
     dim(in_min) <- dim(notiv) <- c(nrow(blocks), length(eval_dates))
     out$in_fishing_day <- rowSums(in_min > 0) > 0
     out$interviewable <- ifelse(out$in_fishing_day, rowSums(notiv) == 0, NA)
-    out$share_dates_not_interviewable <- ifelse(out$in_fishing_day, rowMeans(notiv), NA_real_)
+    # Of the dates the block is fished, the share it cannot be interviewed on:
+    # a block outside the fishing day on a date has no effort to cover then.
+    out$share_dates_not_interviewable <- ifelse(
+      out$in_fishing_day, rowSums(notiv) / pmax(rowSums(in_min > 0), 1), NA_real_
+    )
     # Minutes of fishing day not interviewable, per date, averaged.
     out$.notiv_min <- rowMeans(in_min * notiv)
     dated <- NULL
     if (by_date) {
       dated <- do.call(rbind, lapply(seq_along(eval_dates), function(j) {
-        x <- cbind(strata[rep(i, nrow(blocks)), , drop = FALSE], date = eval_dates[j], blocks)
+        x <- cbind(strata[rep(i, nrow(blocks)), , drop = FALSE], .date = eval_dates[j], blocks)
         x$in_fishing_day <- per[[j]]$in_fishing_day
         x$interviewable <- per[[j]]$interviewable
         x
@@ -610,9 +622,11 @@ coverage_finish <- function(x, strata_cols, ds) {
   }
   x$block_start <- hhmm(x$.lo)
   x$block_end <- hhmm(x$.hi)
-  internal <- c(strata_cols, "date", ".key", ".b", ".lo", ".hi", ".notiv_min", "block_start", "block_end")
-  keep <- c(strata_cols, intersect("date", names(x)), "block_start", "block_end", setdiff(names(x), internal))
+  internal <- c(strata_cols, ".date", ".key", ".b", ".lo", ".hi", ".notiv_min", "block_start", "block_end")
+  keep <- c(strata_cols, intersect(".date", names(x)), "block_start", "block_end", setdiff(names(x), internal))
   out <- x[keep]
+  # plan_by_date's date, named `date` unless a stratum already is.
+  names(out)[names(out) == ".date"] <- if ("date" %in% strata_cols) "plan_date" else "date"
   rownames(out) <- NULL
   tibble::as_tibble(out)
 }
@@ -626,6 +640,7 @@ format.creel_coverage_report <- function(x, ...) {
   ))
   label <- do.call(paste, c(lapply(strata_cols, function(v) as.character(s[[v]])), sep = " / "))
   pct <- function(v) ifelse(is.na(v), "unknown", sprintf("%.0f%%", 100 * v))
+  per_date <- if (is.null(x$plan_by_date)) "" else " per date, on average,"
   lines <- c(
     cli::rule(left = "Interview coverage by time of day", width = 60),
     sprintf("Blocks of %s minutes, per stratum; %s trips.", format(x$block), x$use_trips %||% "complete"),
@@ -636,10 +651,11 @@ format.creel_coverage_report <- function(x, ...) {
       lines,
       sprintf("%s (%d interviews):", label[i], s$n_interviews[i]),
       sprintf(
-        "  Plan: %s of the fishing day not interviewable (%s of counted effort)",
+        "  Plan: %s of the fishing day not interviewable%s (%s of counted effort)",
         ifelse(is.na(s$fishing_hours_not_interviewable[i]), "unknown hours",
           sprintf("%g h", s$fishing_hours_not_interviewable[i])
         ),
+        per_date,
         pct(s$effort_share_not_interviewable[i])
       ),
       sprintf("  Data: %s of counted effort in blocks with no interviewed fishing", pct(s$effort_share_in_data_gaps[i]))

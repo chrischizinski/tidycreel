@@ -357,7 +357,13 @@ test_that("fishing hours may vary by date too", {
   )
   expect_false(block_row(r$plan, "20:00")$interviewable)
   expect_true(block_row(r$plan, "20:00")$in_fishing_day)
-  expect_equal(block_row(r$plan, "20:00")$share_dates_not_interviewable, 0.3)
+  # Uncovered on every date it is fished: the share is of those dates, so its
+  # counted effort (30 of 330 block-units) is not discounted by the dates the
+  # block is outside the fishing day.
+  expect_equal(block_row(r$plan, "20:00")$share_dates_not_interviewable, 1)
+  expect_equal(r$summary$effort_share_not_interviewable, 30 / 330)
+  # Hours: one hour on three of ten dates.
+  expect_equal(r$summary$fishing_hours_not_interviewable, 0.3)
   # On the other dates the block is outside the fishing day, not covered.
   late <- block_row(r$plan_by_date, "20:00")
   expect_identical(late$in_fishing_day, rep(c(TRUE, FALSE), c(3, 7)))
@@ -376,6 +382,9 @@ test_that("a dated table must cover every calendar date; other dates are ignored
     check_interview_coverage(ic_design(), periods = extra, fishing_hours = c("06:00", "21:00"))$plan,
     check_interview_coverage(ic_design(), periods = per, fishing_hours = c("06:00", "21:00"))$plan
   )
+  # Ignored means not checked either: a bad time on an unused date is no error.
+  junk <- rbind(per, data.frame(date = as.Date("2025-01-01"), period_id = 1, start_time = "6am", end_time = "07:00"))
+  expect_no_error(check_interview_coverage(ic_design(), periods = junk, fishing_hours = c("06:00", "21:00")))
   bad <- per
   bad$date[1] <- NA
   expect_error(
@@ -392,4 +401,85 @@ test_that("daylight_shifts() output is accepted as it is", {
   # the AM shift starts on every date.
   expect_false(block_row(r$plan, "05:00")$interviewable)
   expect_equal(block_row(r$plan, "05:00")$share_dates_not_interviewable, 1)
+})
+
+# Two lakes surveyed on the same dates: strata share calendar dates.
+ic_two_lakes <- function() {
+  cal <- data.frame(date = rep(ic_dates, 2), day_type = "weekday", lake = rep(c("A", "B"), each = 10))
+  days <- ic_dates[c(1, 3)]
+  counts <- data.frame(
+    date = rep(days, 2), day_type = "weekday", lake = rep(c("A", "B"), each = 2),
+    count_time = "10:00", anglers = 5
+  )
+  start <- as.POSIXct(paste(rep(days, 2), "09:00"), tz = "UTC")
+  iv <- data.frame(
+    date = rep(days, 2), day_type = "weekday", lake = rep(c("A", "B"), each = 2),
+    catch = 1, hours = 2, status = "complete", trip_start = start, interview_time = start + 7200
+  )
+  d <- quiet(creel_design(cal, date = date, strata = c(day_type, lake)))
+  d <- quiet(add_counts(d, counts, count_col = anglers, count_time_col = count_time))
+  quiet(add_interviews(d, iv,
+    catch = catch, effort = hours, trip_status = status,
+    trip_start = trip_start, interview_time = interview_time
+  ))
+}
+
+test_that("a dated table missing a stratum names the stratum, not dates it does cover", {
+  per <- data.frame(date = ic_dates, lake = "A", start_time = "06:00", end_time = "21:00")
+  err <- expect_error(
+    check_interview_coverage(ic_two_lakes(), periods = per, fishing_hours = c("06:00", "21:00")),
+    class = "creel_error_coverage_input"
+  )
+  expect_match(conditionMessage(err), "no row for some strata")
+  expect_match(conditionMessage(err), "weekday / B")
+})
+
+test_that("a date missing from two strata is one missing date, with both strata named", {
+  per <- data.frame(date = ic_dates[-4], start_time = "06:00", end_time = "21:00")
+  err <- expect_error(
+    check_interview_coverage(ic_two_lakes(), periods = per, fishing_hours = c("06:00", "21:00")),
+    class = "creel_error_coverage_input"
+  )
+  msg <- cli::ansi_strip(conditionMessage(err))
+  expect_match(msg, "no row for 1 calendar date ")
+  expect_match(msg, "weekday / A")
+  expect_match(msg, "weekday / B")
+})
+
+test_that("a stratum named `date` stays a stratum and is not duplicated", {
+  cal <- data.frame(survey_day = ic_dates, date = "june")
+  counts <- data.frame(survey_day = ic_dates[1:2], date = "june", count_time = "10:00", anglers = 5)
+  start <- as.POSIXct(paste(ic_dates[1:2], "09:00"), tz = "UTC")
+  iv <- data.frame(
+    survey_day = ic_dates[1:2], date = "june", catch = 1, hours = 2, status = "complete",
+    trip_start = start, interview_time = start + 7200
+  )
+  d <- quiet(creel_design(cal, date = survey_day, strata = date))
+  d <- quiet(add_counts(d, counts, count_col = anglers, count_time_col = count_time))
+  d <- quiet(add_interviews(d, iv,
+    catch = catch, effort = hours, trip_status = status,
+    trip_start = trip_start, interview_time = interview_time
+  ))
+  r <- check_interview_coverage(
+    d,
+    periods = data.frame(date = "june", start_time = "06:00", end_time = "12:00"),
+    fishing_hours = c("06:00", "21:00")
+  )
+  expect_identical(sum(names(r$plan) == "date"), 1L)
+  expect_false(any(grepl("^date\\.", names(r$plan))))
+  expect_identical(unique(r$plan$date), "june")
+  expect_null(r$plan_by_date)
+})
+
+test_that("the printed plan hours say they are a per-date mean when the plan varies by date", {
+  r <- check_interview_coverage(
+    ic_design(),
+    periods = dated_periods(rep(c("21:00", "19:00"), each = 5)), fishing_hours = c("06:00", "21:00")
+  )
+  expect_true(any(grepl("Plan: 1 h of the fishing day not interviewable per date, on average,", format(r), fixed = TRUE)))
+  undated <- check_interview_coverage(
+    ic_design(),
+    periods = data.frame(start_time = "06:00", end_time = "19:00"), fishing_hours = c("06:00", "21:00")
+  )
+  expect_false(any(grepl("per date", format(undated), fixed = TRUE)))
 })
