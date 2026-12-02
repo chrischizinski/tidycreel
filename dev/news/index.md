@@ -2119,6 +2119,28 @@
 
 ### Bug fixes
 
+- [`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
+  and
+  [`compare_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/compare_estimates.md)
+  compare counts as they were observed, not as scaled by the period
+  length
+  ([\#732](https://github.com/chrischizinski/tidycreel/issues/732)).
+  `add_counts( period_length_col = )` stores each count multiplied by
+  its T_d, so one count series attached under two period lengths matched
+  nothing. Its two estimates were then combined as independent, with an
+  SE that left out the covariance of the shared counts. Two cases:
+
+  - ground effort with different T_d;
+  - camera ratio effort, which cancels T_d, with and without one.
+
+  [`add_counts()`](https://chrischizinski.com/tidycreel/dev/reference/add_counts.md)
+  now keeps the observed count in a `.count_observed` column whenever it
+  scales the counts, and refuses a counts table that already carries
+  one. Parts whose designs were built before it existed are refused
+  (`creel_error_combine_provenance_unknown`); rebuild them with
+  [`add_counts()`](https://chrischizinski.com/tidycreel/dev/reference/add_counts.md).
+  Estimates and standard errors are unchanged.
+
 - [`est_effort_camera()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera.md)
   and
   [`est_effort_camera_mi()`](https://chrischizinski.com/tidycreel/dev/reference/est_effort_camera_mi.md)

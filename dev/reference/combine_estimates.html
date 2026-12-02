@@ -136,8 +136,12 @@ two rates;</p></li>
 component, read from <code>x$provenance</code>, or a part's provenance is unknown;</p></li>
 <li><p>one part's interviews (for rates and totals) or counts (for effort and
 totals) are all contained in another's – the same data behind both
-parts. A partial overlap raises the warning
-<code>creel_warning_combine_partial_overlap</code> with the number of shared rows;</p></li>
+parts. Counts are compared as observed, before <code>period_length_col</code>
+scaled them, so one count series attached under two period lengths is
+still one series (GH #732); a part whose design predates that record is
+refused as <code>creel_error_combine_provenance_unknown</code>. A partial overlap
+raises the warning <code>creel_warning_combine_partial_overlap</code> with the
+number of shared rows;</p></li>
 <li><p>with <code>by</code>, a group is present in one part and absent from another. An
 absent group is unknown, not zero: supply a zero row if it is a real zero.</p></li>
 </ul><p>Overlapping coverage that the data cannot show – day and night windows

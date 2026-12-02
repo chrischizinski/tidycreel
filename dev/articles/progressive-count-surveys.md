@@ -232,11 +232,11 @@ design <- add_counts(
 
 # Per-day expanded effort (C × T_d) stored in design$counts
 head(design$counts, 4)
-#>         date day_type n_anglers
-#> 1 2024-07-01  weekday       180
-#> 2 2024-07-02  weekday       220
-#> 3 2024-07-03  weekday       150
-#> 4 2024-07-04  weekday       120
+#>         date day_type n_anglers .count_observed
+#> 1 2024-07-01  weekday       180              18
+#> 2 2024-07-02  weekday       220              22
+#> 3 2024-07-03  weekday       150              15
+#> 4 2024-07-04  weekday       120              12
 ```
 
 The `n_anglers` column now holds $`\hat{E}_d = C \times T_d`$, not the
@@ -378,9 +378,9 @@ des_pope <- add_counts(
 
 # First-day Ê_d = 234 × 8 = 1,872 angler-hours
 des_pope$counts
-#>         date day_type n_anglers
-#> 1 2024-06-01  weekday      1872
-#> 2 2024-06-02  weekday      1600
+#>         date day_type n_anglers .count_observed
+#> 1 2024-06-01  weekday      1872             234
+#> 2 2024-06-02  weekday      1600             200
 ```
 
 ## Multiple Periods per Day

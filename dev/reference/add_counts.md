@@ -116,7 +116,11 @@ add_counts(
   positive and finite. The column is dropped from `design$counts` after
   Ê_d is computed (it must not be passed to
   [`estimate_effort()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_effort.md)
-  as a count variable).
+  as a count variable). The count as observed is kept in
+  `.count_observed`, so
+  [`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
+  can recognise one count series attached under two period lengths (GH
+  \#732).
 
 - unit_cols:
 

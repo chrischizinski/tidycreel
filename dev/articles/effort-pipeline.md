@@ -315,10 +315,10 @@ design_p <- add_counts(design_p, prog_counts,
 )
 
 design_p$counts
-#>         date day_type n_anglers
-#> 1 2024-06-03  weekday       120
-#> 2 2024-06-04  weekday       160
-#> 3 2024-06-05  weekday       200
+#>         date day_type n_anglers .count_observed
+#> 1 2024-06-03  weekday       120              15
+#> 2 2024-06-04  weekday       160              20
+#> 3 2024-06-05  weekday       200              25
 estimate_effort(design_p, target = "period_total")
 #> 
 #> ── Creel Survey Estimates ──────────────────────────────────────────────────────
