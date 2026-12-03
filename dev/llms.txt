@@ -676,6 +676,9 @@ sampling effort across strata.
   : Calculate camera-days required to achieve a target CV
 - [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md)
   : Calculate interviews required to achieve a target CV on CPUE
+- [`creel_deff_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_deff_cpue.md)
+  : Measure a catch rate's design effect and planning inputs from a
+  design
 - [`creel_power()`](https://chrischizinski.com/tidycreel/dev/reference/creel_power.md)
   : Estimate statistical power to detect a change in CPUE between
   seasons

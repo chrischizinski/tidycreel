@@ -68,8 +68,8 @@ cpue_plan <- power_creel(
 )
 
 cpue_plan
-#>   n_required target_rse cv_catch cv_effort  rho
-#> 1         32       0.15     0.85      0.55 0.35
+#>   n_required target_rse cv_catch cv_effort  rho deff
+#> 1         32       0.15     0.85      0.55 0.35    1
 ```
 
 This is useful when interview staffing is the main operational
@@ -92,8 +92,8 @@ power_plan <- power_creel(
 )
 
 power_plan
-#>       power   n delta_pct cv_historical alpha alternative
-#> 1 0.9580589 120       0.2          0.42  0.05   two.sided
+#>       power   n delta_pct cv_historical alpha alternative deff
+#> 1 0.9580589 120       0.2          0.42  0.05   two.sided    1
 ```
 
 Here `delta_pct = 0.20` means a 20% change in CPUE. Together, the three

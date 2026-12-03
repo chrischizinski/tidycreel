@@ -84,7 +84,7 @@ ratio-estimator variance approximation from Cochran (1977).</p>
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">creel_n_cpue</span><span class="op">(</span><span class="va">cv_catch</span>, <span class="va">cv_effort</span>, rho <span class="op">=</span> <span class="fl">0</span>, <span class="va">cv_target</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">creel_n_cpue</span><span class="op">(</span><span class="va">cv_catch</span>, <span class="va">cv_effort</span>, rho <span class="op">=</span> <span class="fl">0</span>, <span class="va">cv_target</span>, deff <span class="op">=</span> <span class="fl">1</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -111,6 +111,12 @@ required n when catch and effort are positively correlated).</p></dd>
 <dd><p>Numeric scalar. Target coefficient of variation for the CPUE
 estimate. Must be in (0, 1].</p></dd>
 
+
+<dt id="arg-deff">deff<a class="anchor" aria-label="anchor" href="#arg-deff"></a></dt>
+<dd><p>Numeric scalar (&gt; 0). Design effect of the catch rate: the
+factor by which its variance exceeds that of a simple random sample of the
+same number of interviews. Default 1, which is optimistic; see Details.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -128,17 +134,38 @@ required sample size when catch and effort are positively correlated. Users
 with pilot data should supply the observed correlation to obtain a less
 conservative estimate.</p>
 <p>The result is floored at 1L to ensure at least one interview is recommended.</p>
+<p><strong>Interviews are clustered on days</strong></p>
+<p>The formula treats every interview as an independent draw. The catch rate
+<code><a href="estimate_catch_rate.html">estimate_catch_rate()</a></code> reports is not one: its variance is computed with
+the sampled day as the cluster, so interviews on one day count for less
+when catch rates vary from day to day. <code>deff</code> multiplies the required
+number of interviews by the design effect (Lohr 2022, sec. 7.4; Lumley
+2010, sec. 1.1.4):
+$$n = \left\lceil \textit{deff} \cdot \frac{CV_{catch}^2 +
+  CV_{effort}^2 - 2 \rho \cdot CV_{catch} \cdot CV_{effort}}{CV_{target}^2}
+  \right\rceil$$
+With <code>deff = 1</code> the plan promises more precision than the estimate will
+report whenever rates vary between days. <code><a href="creel_deff_cpue.html">creel_deff_cpue()</a></code> measures
+<code>deff</code>, together with <code>cv_catch</code>, <code>cv_effort</code> and <code>rho</code>, from a pilot or
+earlier season's design. A design effect holds for the number of
+interviews per day it was measured at: taking more interviews on the same
+days raises it.</p>
     </div>
     <div class="section level2">
     <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a></h2>
     <p>Cochran, W.G. 1977. Sampling Techniques, 3rd ed. Wiley, New York. Chapter 6
 (ratio estimator variance approximation).</p>
+<p>Lohr, S.L. 2022. Sampling: Design and Analysis, 3rd ed. CRC Press, Boca
+Raton, FL. Section 7.4 (design effects).</p>
+<p>Lumley, T. 2010. Complex Surveys: A Guide to Analysis Using R. Wiley,
+Hoboken, NJ. Section 1.1.4.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
     <div class="dont-index"><p>Other "Planning &amp; Sample Size":
 <code><a href="audit_strata.html">audit_strata()</a></code>,
 <code><a href="compare_designs.html">compare_designs()</a></code>,
+<code><a href="creel_deff_cpue.html">creel_deff_cpue()</a></code>,
 <code><a href="creel_n_camera.html">creel_n_camera()</a></code>,
 <code><a href="creel_n_effort.html">creel_n_effort()</a></code>,
 <code><a href="creel_power.html">creel_power()</a></code>,
@@ -158,6 +185,10 @@ conservative estimate.</p>
 <span class="r-in"><span><span class="co"># With known positive correlation (smaller n)</span></span></span>
 <span class="r-in"><span><span class="fu">creel_n_cpue</span><span class="op">(</span>cv_catch <span class="op">=</span> <span class="fl">0.8</span>, cv_effort <span class="op">=</span> <span class="fl">0.5</span>, rho <span class="op">=</span> <span class="fl">0.5</span>, cv_target <span class="op">=</span> <span class="fl">0.20</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] 13</span>
+<span class="r-in"><span></span></span>
+<span class="r-in"><span><span class="co"># Interviews clustered on days, with a design effect of 2 (GH #699)</span></span></span>
+<span class="r-in"><span><span class="fu">creel_n_cpue</span><span class="op">(</span>cv_catch <span class="op">=</span> <span class="fl">0.8</span>, cv_effort <span class="op">=</span> <span class="fl">0.5</span>, rho <span class="op">=</span> <span class="fl">0.5</span>, cv_target <span class="op">=</span> <span class="fl">0.20</span>, deff <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 25</span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

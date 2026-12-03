@@ -50,6 +50,10 @@ cv_from_n(type = c("effort", "cpue"), n, ...)
   - `rho` — Numeric scalar; pilot correlation between catch and effort,
     in \[-1, 1\]. Default is 0.
 
+  - `deff` — Numeric scalar; design effect, as in
+    [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md).
+    Default 1.
+
 ## Value
 
 A numeric scalar (\> 0): the expected CV achievable at sample size `n`.
@@ -63,8 +67,9 @@ This is the inverse of the Cochran (1977) stratified sample-size formula
 implemented in
 [`creel_n_effort()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_effort.md).
 
-**CPUE branch** (`type = "cpue"`): \$\$CV = \sqrt{(CV\_{catch}^2 +
-CV\_{effort}^2 - 2\rho \cdot CV\_{catch} \cdot CV\_{effort}) / n}\$\$
+**CPUE branch** (`type = "cpue"`): \$\$CV = \sqrt{\textit{deff} \cdot
+(CV\_{catch}^2 + CV\_{effort}^2 - 2\rho \cdot CV\_{catch} \cdot
+CV\_{effort}) / n}\$\$
 
 This is the inverse of the ratio-estimator formula implemented in
 [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md).
@@ -89,6 +94,7 @@ Cochran, W.G. 1977. Sampling Techniques, 3rd ed. Wiley, New York.
 Other "Planning & Sample Size":
 [`audit_strata()`](https://chrischizinski.com/tidycreel/dev/reference/audit_strata.md),
 [`compare_designs()`](https://chrischizinski.com/tidycreel/dev/reference/compare_designs.md),
+[`creel_deff_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_deff_cpue.md),
 [`creel_n_camera()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_camera.md),
 [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md),
 [`creel_n_effort()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_effort.md),

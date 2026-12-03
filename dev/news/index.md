@@ -1058,6 +1058,30 @@
 
 ### New features
 
+- The CPUE planners account for interviews clustered on days
+  ([\#699](https://github.com/chrischizinski/tidycreel/issues/699)).
+  [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md),
+  `cv_from_n(type = "cpue")`,
+  [`creel_power()`](https://chrischizinski.com/tidycreel/dev/reference/creel_power.md)
+  and
+  [`power_creel()`](https://chrischizinski.com/tidycreel/dev/reference/power_creel.md)
+  take a `deff` argument, the design effect of the catch rate. They
+  treated every interview as independent, while the rate
+  [`estimate_catch_rate()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_catch_rate.md)
+  reports clusters interviews on the sampled day, so when catch rates
+  vary from day to day a plan promised more precision than the estimate
+  later reported: on a simulated season with a design effect of 4, a
+  plan for a CV of 0.10 delivered 0.24. The default `deff = 1` keeps
+  existing plans unchanged. New
+  [`creel_deff_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_deff_cpue.md)
+  measures `deff`, with `cv_catch`, `cv_effort` and `rho`, from a pilot
+  or earlier season’s design, one row per stratum: a rate pooled across
+  strata also carries the counts’ effort variance, which more interviews
+  do not reduce.
+  [`creel_power()`](https://chrischizinski.com/tidycreel/dev/reference/creel_power.md)’s
+  `cv_historical` is documented as the CV of the ratio’s per-interview
+  residual.
+
 - [`check_interview_coverage()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_coverage.md)
   accepts `periods` and `fishing_hours` that vary by date, such as the
   output of

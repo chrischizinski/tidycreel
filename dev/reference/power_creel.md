@@ -24,7 +24,8 @@ power_creel(
   cv_historical = NULL,
   delta_pct = NULL,
   alpha = 0.05,
-  alternative = c("two.sided", "one.sided")
+  alternative = c("two.sided", "one.sided"),
+  deff = 1
 )
 ```
 
@@ -82,8 +83,9 @@ power_creel(
 
 - cv_historical:
 
-  Numeric scalar. Historical CV of CPUE for `mode = "power"`. If `NULL`,
-  `cv_catch` is used as a proxy.
+  Numeric scalar. Per-interview CV of CPUE for `mode = "power"`, as in
+  [`creel_power()`](https://chrischizinski.com/tidycreel/dev/reference/creel_power.md).
+  If `NULL`, `cv_catch` is used as a proxy.
 
 - delta_pct:
 
@@ -99,6 +101,16 @@ power_creel(
 
   Character. `"two.sided"` (default) or `"one.sided"`. Used for
   `mode = "power"`.
+
+- deff:
+
+  Numeric scalar (\> 0). Design effect of the catch rate, for
+  `mode %in% c("cpue_n", "power")`. Default `1`, which assumes
+  independent interviews and is optimistic when rates vary between days;
+  see
+  [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md)
+  and
+  [`creel_deff_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_deff_cpue.md).
 
 ## Value
 
@@ -143,6 +155,10 @@ what the returned allocation commits to):
 
   Input correlation.
 
+- `deff`:
+
+  Input design effect.
+
 **`mode = "power"`** (one row):
 
 - `power`:
@@ -168,6 +184,10 @@ what the returned allocation commits to):
 - `alternative`:
 
   Input test direction.
+
+- `deff`:
+
+  Input design effect.
 
 ## Details
 
@@ -200,6 +220,7 @@ Three `mode` values are supported:
 Other "Planning & Sample Size":
 [`audit_strata()`](https://chrischizinski.com/tidycreel/dev/reference/audit_strata.md),
 [`compare_designs()`](https://chrischizinski.com/tidycreel/dev/reference/compare_designs.md),
+[`creel_deff_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_deff_cpue.md),
 [`creel_n_camera()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_camera.md),
 [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md),
 [`creel_n_effort()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_effort.md),
@@ -234,8 +255,8 @@ power_creel(
   cv_catch   = 0.8,
   cv_effort  = 0.5
 )
-#>   n_required target_rse cv_catch cv_effort rho
-#> 1         23        0.2      0.8       0.5   0
+#>   n_required target_rse cv_catch cv_effort rho deff
+#> 1         23        0.2      0.8       0.5   0    1
 
 # Power: detect a 20 percent change with n = 80 interviews
 power_creel(
@@ -244,6 +265,6 @@ power_creel(
   cv_historical = 0.5,
   delta_pct     = 0.20
 )
-#>       power  n delta_pct cv_historical alpha alternative
-#> 1 0.7156166 80       0.2           0.5  0.05   two.sided
+#>       power  n delta_pct cv_historical alpha alternative deff
+#> 1 0.7156166 80       0.2           0.5  0.05   two.sided    1
 ```

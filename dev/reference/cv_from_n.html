@@ -110,6 +110,8 @@ branch and required additional arguments.</p></dd>
 <li><p><code>cv_effort</code> — Numeric scalar; pilot CV of effort per interview (&gt; 0).</p></li>
 <li><p><code>rho</code> — Numeric scalar; pilot correlation between catch and effort, in
 [-1, 1]. Default is 0.</p></li>
+<li><p><code>deff</code> — Numeric scalar; design effect, as in <code><a href="creel_n_cpue.html">creel_n_cpue()</a></code>. Default
+1.</p></li>
 </ul></dd>
 
 </dl></div>
@@ -125,7 +127,7 @@ where \(N = \sum_h N_h\).</p>
 <p>This is the inverse of the Cochran (1977) stratified sample-size formula
 implemented in <code><a href="creel_n_effort.html">creel_n_effort()</a></code>.</p>
 <p><strong>CPUE branch</strong> (<code>type = "cpue"</code>):
-$$CV = \sqrt{(CV_{catch}^2 + CV_{effort}^2
+$$CV = \sqrt{\textit{deff} \cdot (CV_{catch}^2 + CV_{effort}^2
   - 2\rho \cdot CV_{catch} \cdot CV_{effort}) / n}$$</p>
 <p>This is the inverse of the ratio-estimator formula implemented in
 <code><a href="creel_n_cpue.html">creel_n_cpue()</a></code>.</p>
@@ -143,6 +145,7 @@ round-trip property is <code>cv_from_n(type, n = creel_n_*(cv, ...), ...) &lt;= 
 <p>Other "Planning &amp; Sample Size":
 <code><a href="audit_strata.html">audit_strata()</a></code>,
 <code><a href="compare_designs.html">compare_designs()</a></code>,
+<code><a href="creel_deff_cpue.html">creel_deff_cpue()</a></code>,
 <code><a href="creel_n_camera.html">creel_n_camera()</a></code>,
 <code><a href="creel_n_cpue.html">creel_n_cpue()</a></code>,
 <code><a href="creel_n_effort.html">creel_n_effort()</a></code>,

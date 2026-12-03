@@ -89,7 +89,8 @@ Uses a two-sample normal approximation with equal group sizes.</p>
 <span>  <span class="va">cv_historical</span>,</span>
 <span>  <span class="va">delta_pct</span>,</span>
 <span>  alpha <span class="op">=</span> <span class="fl">0.05</span>,</span>
-<span>  alternative <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"two.sided"</span>, <span class="st">"one.sided"</span><span class="op">)</span></span>
+<span>  alternative <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"two.sided"</span>, <span class="st">"one.sided"</span><span class="op">)</span>,</span>
+<span>  deff <span class="op">=</span> <span class="fl">1</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -102,8 +103,13 @@ Uses a two-sample normal approximation with equal group sizes.</p>
 
 
 <dt id="arg-cv-historical">cv_historical<a class="anchor" aria-label="anchor" href="#arg-cv-historical"></a></dt>
-<dd><p>Numeric scalar (&gt; 0). Coefficient of variation of CPUE
-from historical or pilot data.</p></dd>
+<dd><p>Numeric scalar (&gt; 0). Per-interview coefficient of
+variation of CPUE from historical or pilot data: the spread of the ratio
+estimator's per-interview residual, \(\sqrt{CV_{catch}^2 +
+  CV_{effort}^2 - 2 \rho CV_{catch} CV_{effort}}\) in <code><a href="creel_n_cpue.html">creel_n_cpue()</a></code>'s
+terms. Not the CV of individual catch/effort ratios, which differs when
+effort varies, and not the CV of a season's estimate, which already
+divides by the sample size.</p></dd>
 
 
 <dt id="arg-delta-pct">delta_pct<a class="anchor" aria-label="anchor" href="#arg-delta-pct"></a></dt>
@@ -119,6 +125,12 @@ fraction, not a percentage point.</p></dd>
 <dt id="arg-alternative">alternative<a class="anchor" aria-label="anchor" href="#arg-alternative"></a></dt>
 <dd><p>Character. Either <code>"two.sided"</code> (default) or <code>"one.sided"</code>.</p></dd>
 
+
+<dt id="arg-deff">deff<a class="anchor" aria-label="anchor" href="#arg-deff"></a></dt>
+<dd><p>Numeric scalar (&gt; 0). Design effect of each season's catch rate,
+as in <code><a href="creel_n_cpue.html">creel_n_cpue()</a></code>. Default 1, which is optimistic when rates vary
+between days; <code><a href="creel_deff_cpue.html">creel_deff_cpue()</a></code> measures it.</p></dd>
+
 </dl></div>
     <div class="section level2">
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
@@ -128,7 +140,7 @@ fraction, not a percentage point.</p></dd>
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Implements the two-sample normal approximation for power under equal group
 sizes, parameterised in terms of the CV:</p>
-<p>$$ncp = |\delta| \cdot \sqrt{n/2} \, / \, CV_{historical}$$</p>
+<p>$$ncp = |\delta| \cdot \sqrt{n / (2 \cdot \textit{deff})} \, / \, CV_{historical}$$</p>
 <p>For <code>alternative = "two.sided"</code>:
 $$power = \Phi(ncp - z_{\alpha/2}) + \Phi(-ncp - z_{\alpha/2})$$</p>
 <p>For <code>alternative = "one.sided"</code>:
@@ -149,6 +161,7 @@ ed. Lawrence Erlbaum Associates, Hillsdale, NJ.</p>
     <div class="dont-index"><p>Other "Planning &amp; Sample Size":
 <code><a href="audit_strata.html">audit_strata()</a></code>,
 <code><a href="compare_designs.html">compare_designs()</a></code>,
+<code><a href="creel_deff_cpue.html">creel_deff_cpue()</a></code>,
 <code><a href="creel_n_camera.html">creel_n_camera()</a></code>,
 <code><a href="creel_n_cpue.html">creel_n_cpue()</a></code>,
 <code><a href="creel_n_effort.html">creel_n_effort()</a></code>,

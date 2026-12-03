@@ -98,7 +98,8 @@ consistent tibble.</p>
 <span>  cv_historical <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  delta_pct <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  alpha <span class="op">=</span> <span class="fl">0.05</span>,</span>
-<span>  alternative <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"two.sided"</span>, <span class="st">"one.sided"</span><span class="op">)</span></span>
+<span>  alternative <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"two.sided"</span>, <span class="st">"one.sided"</span><span class="op">)</span>,</span>
+<span>  deff <span class="op">=</span> <span class="fl">1</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -156,8 +157,9 @@ effort. Default <code>0</code> (conservative). Used for <code>mode %in% c("cpue_
 
 
 <dt id="arg-cv-historical">cv_historical<a class="anchor" aria-label="anchor" href="#arg-cv-historical"></a></dt>
-<dd><p>Numeric scalar. Historical CV of CPUE for
-<code>mode = "power"</code>. If <code>NULL</code>, <code>cv_catch</code> is used as a proxy.</p></dd>
+<dd><p>Numeric scalar. Per-interview CV of CPUE for
+<code>mode = "power"</code>, as in <code><a href="creel_power.html">creel_power()</a></code>. If <code>NULL</code>, <code>cv_catch</code> is used as
+a proxy.</p></dd>
 
 
 <dt id="arg-delta-pct">delta_pct<a class="anchor" aria-label="anchor" href="#arg-delta-pct"></a></dt>
@@ -173,6 +175,13 @@ Used for <code>mode = "power"</code>.</p></dd>
 <dt id="arg-alternative">alternative<a class="anchor" aria-label="anchor" href="#arg-alternative"></a></dt>
 <dd><p>Character. <code>"two.sided"</code> (default) or <code>"one.sided"</code>.
 Used for <code>mode = "power"</code>.</p></dd>
+
+
+<dt id="arg-deff">deff<a class="anchor" aria-label="anchor" href="#arg-deff"></a></dt>
+<dd><p>Numeric scalar (&gt; 0). Design effect of the catch rate, for
+<code>mode %in% c("cpue_n", "power")</code>. Default <code>1</code>, which assumes independent
+interviews and is optimistic when rates vary between days; see
+<code><a href="creel_n_cpue.html">creel_n_cpue()</a></code> and <code><a href="creel_deff_cpue.html">creel_deff_cpue()</a></code>.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -206,6 +215,9 @@ returned allocation commits to):</p><dl><dt><code>stratum</code></dt>
 <dt><code>rho</code></dt>
 <dd><p>Input correlation.</p></dd>
 
+<dt><code>deff</code></dt>
+<dd><p>Input design effect.</p></dd>
+
 
 </dl><p><strong><code>mode = "power"</code></strong> (one row):</p><dl><dt><code>power</code></dt>
 <dd><p>Estimated statistical power.</p></dd>
@@ -224,6 +236,9 @@ returned allocation commits to):</p><dl><dt><code>stratum</code></dt>
 
 <dt><code>alternative</code></dt>
 <dd><p>Input test direction.</p></dd>
+
+<dt><code>deff</code></dt>
+<dd><p>Input design effect.</p></dd>
 
 
 </dl></div>
@@ -249,6 +264,7 @@ at a given sample size (calls <code><a href="creel_power.html">creel_power()</a>
 <p>Other "Planning &amp; Sample Size":
 <code><a href="audit_strata.html">audit_strata()</a></code>,
 <code><a href="compare_designs.html">compare_designs()</a></code>,
+<code><a href="creel_deff_cpue.html">creel_deff_cpue()</a></code>,
 <code><a href="creel_n_camera.html">creel_n_camera()</a></code>,
 <code><a href="creel_n_cpue.html">creel_n_cpue()</a></code>,
 <code><a href="creel_n_effort.html">creel_n_effort()</a></code>,
@@ -283,8 +299,8 @@ at a given sample size (calls <code><a href="creel_power.html">creel_power()</a>
 <span class="r-in"><span>  cv_catch   <span class="op">=</span> <span class="fl">0.8</span>,</span></span>
 <span class="r-in"><span>  cv_effort  <span class="op">=</span> <span class="fl">0.5</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   n_required target_rse cv_catch cv_effort rho</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1         23        0.2      0.8       0.5   0</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   n_required target_rse cv_catch cv_effort rho deff</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1         23        0.2      0.8       0.5   0    1</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># Power: detect a 20 percent change with n = 80 interviews</span></span></span>
 <span class="r-in"><span><span class="fu">power_creel</span><span class="op">(</span></span></span>
@@ -293,8 +309,8 @@ at a given sample size (calls <code><a href="creel_power.html">creel_power()</a>
 <span class="r-in"><span>  cv_historical <span class="op">=</span> <span class="fl">0.5</span>,</span></span>
 <span class="r-in"><span>  delta_pct     <span class="op">=</span> <span class="fl">0.20</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       power  n delta_pct cv_historical alpha alternative</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.7156166 80       0.2           0.5  0.05   two.sided</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       power  n delta_pct cv_historical alpha alternative deff</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1 0.7156166 80       0.2           0.5  0.05   two.sided    1</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

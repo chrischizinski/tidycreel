@@ -13,7 +13,8 @@ creel_power(
   cv_historical,
   delta_pct,
   alpha = 0.05,
-  alternative = c("two.sided", "one.sided")
+  alternative = c("two.sided", "one.sided"),
+  deff = 1
 )
 ```
 
@@ -25,8 +26,14 @@ creel_power(
 
 - cv_historical:
 
-  Numeric scalar (\> 0). Coefficient of variation of CPUE from
-  historical or pilot data.
+  Numeric scalar (\> 0). Per-interview coefficient of variation of CPUE
+  from historical or pilot data: the spread of the ratio estimator's
+  per-interview residual, \\\sqrt{CV\_{catch}^2 + CV\_{effort}^2 - 2
+  \rho CV\_{catch} CV\_{effort}}\\ in
+  [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md)'s
+  terms. Not the CV of individual catch/effort ratios, which differs
+  when effort varies, and not the CV of a season's estimate, which
+  already divides by the sample size.
 
 - delta_pct:
 
@@ -42,6 +49,15 @@ creel_power(
 
   Character. Either `"two.sided"` (default) or `"one.sided"`.
 
+- deff:
+
+  Numeric scalar (\> 0). Design effect of each season's catch rate, as
+  in
+  [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md).
+  Default 1, which is optimistic when rates vary between days;
+  [`creel_deff_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_deff_cpue.md)
+  measures it.
+
 ## Value
 
 A numeric scalar in (0, 1): estimated statistical power.
@@ -51,7 +67,8 @@ A numeric scalar in (0, 1): estimated statistical power.
 Implements the two-sample normal approximation for power under equal
 group sizes, parameterised in terms of the CV:
 
-\$\$ncp = \|\delta\| \cdot \sqrt{n/2} \\ / \\ CV\_{historical}\$\$
+\$\$ncp = \|\delta\| \cdot \sqrt{n / (2 \cdot \textit{deff})} \\ / \\
+CV\_{historical}\$\$
 
 For `alternative = "two.sided"`: \$\$power = \Phi(ncp - z\_{\alpha/2}) +
 \Phi(-ncp - z\_{\alpha/2})\$\$
@@ -76,6 +93,7 @@ Cohen, J. 1988. Statistical Power Analysis for the Behavioral Sciences,
 Other "Planning & Sample Size":
 [`audit_strata()`](https://chrischizinski.com/tidycreel/dev/reference/audit_strata.md),
 [`compare_designs()`](https://chrischizinski.com/tidycreel/dev/reference/compare_designs.md),
+[`creel_deff_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_deff_cpue.md),
 [`creel_n_camera()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_camera.md),
 [`creel_n_cpue()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_cpue.md),
 [`creel_n_effort()`](https://chrischizinski.com/tidycreel/dev/reference/creel_n_effort.md),
