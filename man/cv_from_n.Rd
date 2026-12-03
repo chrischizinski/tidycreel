@@ -28,6 +28,8 @@ branch and required additional arguments.}
 \item \code{cv_effort} — Numeric scalar; pilot CV of effort per interview (> 0).
 \item \code{rho} — Numeric scalar; pilot correlation between catch and effort, in
 [-1, 1]. Default is 0.
+\item \code{deff} — Numeric scalar; design effect, as in \code{\link[=creel_n_cpue]{creel_n_cpue()}}. Default
+1.
 }}
 }
 \value{
@@ -47,7 +49,7 @@ This is the inverse of the Cochran (1977) stratified sample-size formula
 implemented in \code{\link[=creel_n_effort]{creel_n_effort()}}.
 
 \strong{CPUE branch} (\code{type = "cpue"}):
-\deqn{CV = \sqrt{(CV_{catch}^2 + CV_{effort}^2
+\deqn{CV = \sqrt{\textit{deff} \cdot (CV_{catch}^2 + CV_{effort}^2
   - 2\rho \cdot CV_{catch} \cdot CV_{effort}) / n}}
 
 This is the inverse of the ratio-estimator formula implemented in
@@ -82,6 +84,7 @@ Cochran, W.G. 1977. Sampling Techniques, 3rd ed. Wiley, New York.
 Other "Planning & Sample Size":
 \code{\link{audit_strata}()},
 \code{\link{compare_designs}()},
+\code{\link{creel_deff_cpue}()},
 \code{\link{creel_n_camera}()},
 \code{\link{creel_n_cpue}()},
 \code{\link{creel_n_effort}()},

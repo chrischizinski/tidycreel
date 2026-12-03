@@ -295,6 +295,9 @@ optimal_n <- function(cv_target, N_h, ybar_h, s2_h, cost_ratio = 1) {
 #'   required n when catch and effort are positively correlated).
 #' @param cv_target Numeric scalar. Target coefficient of variation for the CPUE
 #'   estimate. Must be in (0, 1].
+#' @param deff Numeric scalar (> 0). Design effect of the catch rate: the
+#'   factor by which its variance exceeds that of a simple random sample of the
+#'   same number of interviews. Default 1, which is optimistic; see Details.
 #'
 #' @details
 #' Implements the ratio-estimator variance approximation from Cochran (1977,
@@ -311,11 +314,35 @@ optimal_n <- function(cv_target, N_h, ybar_h, s2_h, cost_ratio = 1) {
 #'
 #' The result is floored at 1L to ensure at least one interview is recommended.
 #'
+#' **Interviews are clustered on days**
+#'
+#' The formula treats every interview as an independent draw. The catch rate
+#' [estimate_catch_rate()] reports is not one: its variance is computed with
+#' the sampled day as the cluster, so interviews on one day count for less
+#' when catch rates vary from day to day. `deff` multiplies the required
+#' number of interviews by the design effect (Lohr 2022, sec. 7.4; Lumley
+#' 2010, sec. 1.1.4):
+#' \deqn{n = \left\lceil \textit{deff} \cdot \frac{CV_{catch}^2 +
+#'   CV_{effort}^2 - 2 \rho \cdot CV_{catch} \cdot CV_{effort}}{CV_{target}^2}
+#'   \right\rceil}
+#' With `deff = 1` the plan promises more precision than the estimate will
+#' report whenever rates vary between days. [creel_deff_cpue()] measures
+#' `deff`, together with `cv_catch`, `cv_effort` and `rho`, from a pilot or
+#' earlier season's design. A design effect holds for the number of
+#' interviews per day it was measured at: taking more interviews on the same
+#' days raises it.
+#'
 #' @return An integer scalar (>= 1): number of interviews required.
 #'
 #' @references
 #' Cochran, W.G. 1977. Sampling Techniques, 3rd ed. Wiley, New York. Chapter 6
 #' (ratio estimator variance approximation).
+#'
+#' Lohr, S.L. 2022. Sampling: Design and Analysis, 3rd ed. CRC Press, Boca
+#' Raton, FL. Section 7.4 (design effects).
+#'
+#' Lumley, T. 2010. Complex Surveys: A Guide to Analysis Using R. Wiley,
+#' Hoboken, NJ. Section 1.1.4.
 #'
 #' @family "Planning & Sample Size"
 #' @export
@@ -326,15 +353,20 @@ optimal_n <- function(cv_target, N_h, ybar_h, s2_h, cost_ratio = 1) {
 #'
 #' # With known positive correlation (smaller n)
 #' creel_n_cpue(cv_catch = 0.8, cv_effort = 0.5, rho = 0.5, cv_target = 0.20)
-creel_n_cpue <- function(cv_catch, cv_effort, rho = 0, cv_target) {
+#'
+#' # Interviews clustered on days, with a design effect of 2 (GH #699)
+#' creel_n_cpue(cv_catch = 0.8, cv_effort = 0.5, rho = 0.5, cv_target = 0.20, deff = 2)
+creel_n_cpue <- function(cv_catch, cv_effort, rho = 0, cv_target, deff = 1) {
   checkmate::assert_number(cv_catch, lower = 1e-6)
   checkmate::assert_number(cv_effort, lower = 1e-6)
   checkmate::assert_number(rho, lower = -1.0, upper = 1.0)
   checkmate::assert_number(cv_target, lower = 1e-6, upper = 1.0)
+  checkmate::assert_number(deff, lower = 1e-6, finite = TRUE)
 
-  # Cochran (1977) ratio estimator variance approximation, solved for n
+  # Cochran (1977) ratio estimator variance approximation, solved for n, and
+  # inflated by the design effect of day-clustered interviews (GH #699).
   numerator <- cv_catch^2 + cv_effort^2 - 2 * rho * cv_catch * cv_effort
-  n <- ceiling(numerator / cv_target^2)
+  n <- ceiling(deff * numerator / cv_target^2)
   n <- max(n, 1L)
 
   storage.mode(n) <- "integer"
@@ -437,19 +469,25 @@ creel_n_camera <- function(cv_target, N_h, ybar_h, s2_h) {
 #' Uses a two-sample normal approximation with equal group sizes.
 #'
 #' @param n Integerish scalar (>= 1). Number of interviews per season.
-#' @param cv_historical Numeric scalar (> 0). Coefficient of variation of CPUE
-#'   from historical or pilot data.
+#' @param cv_historical Numeric scalar (> 0). Per-interview coefficient of
+#'   variation of CPUE from historical or pilot data: the spread of one
+#'   interview's rate, \eqn{\sqrt{CV_{catch}^2 + CV_{effort}^2 - 2 \rho
+#'   CV_{catch} CV_{effort}}} in [creel_n_cpue()]'s terms. Not the CV of a
+#'   season's estimate, which already divides by the sample size.
 #' @param delta_pct Numeric scalar (> 0). Fractional change to detect, expressed
 #'   as a proportion — e.g., 0.20 for a 20 percent change. Note: this is a
 #'   fraction, not a percentage point.
 #' @param alpha Numeric scalar in (0, 0.5]. Type I error rate. Default is 0.05.
 #' @param alternative Character. Either `"two.sided"` (default) or `"one.sided"`.
+#' @param deff Numeric scalar (> 0). Design effect of each season's catch rate,
+#'   as in [creel_n_cpue()]. Default 1, which is optimistic when rates vary
+#'   between days; [creel_deff_cpue()] measures it.
 #'
 #' @details
 #' Implements the two-sample normal approximation for power under equal group
 #' sizes, parameterised in terms of the CV:
 #'
-#' \deqn{ncp = |\delta| \cdot \sqrt{n/2} \, / \, CV_{historical}}
+#' \deqn{ncp = |\delta| \cdot \sqrt{n / (2 \cdot \textit{deff})} \, / \, CV_{historical}}
 #'
 #' For `alternative = "two.sided"`:
 #' \deqn{power = \Phi(ncp - z_{\alpha/2}) + \Phi(-ncp - z_{\alpha/2})}
@@ -484,12 +522,14 @@ creel_power <- function(
   cv_historical,
   delta_pct,
   alpha = 0.05, # nolint: object_name_linter
-  alternative = c("two.sided", "one.sided")
+  alternative = c("two.sided", "one.sided"),
+  deff = 1
 ) {
   checkmate::assert_integerish(n, lower = 1, len = 1)
   checkmate::assert_number(cv_historical, lower = 1e-6) # nolint: object_name_linter
   checkmate::assert_number(delta_pct, lower = 1e-6)
   checkmate::assert_number(alpha, lower = 1e-6, upper = 0.5)
+  checkmate::assert_number(deff, lower = 1e-6, finite = TRUE)
   alternative <- match.arg(alternative)
 
   if (delta_pct > 5) {
@@ -499,7 +539,9 @@ creel_power <- function(
     )
   }
 
-  ncp <- abs(delta_pct) * sqrt(n / 2) / cv_historical # nolint: object_name_linter
+  # Each season's n interviews carry the information of n / deff independent
+  # ones (GH #699).
+  ncp <- abs(delta_pct) * sqrt(n / (2 * deff)) / cv_historical # nolint: object_name_linter
 
   if (alternative == "two.sided") {
     z_crit <- stats::qnorm(1 - alpha / 2)
@@ -535,6 +577,8 @@ creel_power <- function(
 #'   - `cv_effort` — Numeric scalar; pilot CV of effort per interview (> 0).
 #'   - `rho` — Numeric scalar; pilot correlation between catch and effort, in
 #'     \[-1, 1\]. Default is 0.
+#'   - `deff` — Numeric scalar; design effect, as in [creel_n_cpue()]. Default
+#'     1.
 #'
 #' @details
 #' **Effort branch** (`type = "effort"`):
@@ -545,7 +589,7 @@ creel_power <- function(
 #' implemented in [creel_n_effort()].
 #'
 #' **CPUE branch** (`type = "cpue"`):
-#' \deqn{CV = \sqrt{(CV_{catch}^2 + CV_{effort}^2
+#' \deqn{CV = \sqrt{\textit{deff} \cdot (CV_{catch}^2 + CV_{effort}^2
 #'   - 2\rho \cdot CV_{catch} \cdot CV_{effort}) / n}}
 #'
 #' This is the inverse of the ratio-estimator formula implemented in
@@ -601,13 +645,151 @@ cv_from_n <- function(type = c("effort", "cpue"), n, ...) {
     cv_catch <- dots[["cv_catch"]]
     cv_effort <- dots[["cv_effort"]]
     rho <- if (is.null(dots[["rho"]])) 0 else dots[["rho"]]
+    deff <- if (is.null(dots[["deff"]])) 1 else dots[["deff"]]
 
     checkmate::assert_number(cv_catch, lower = 1e-6)
     checkmate::assert_number(cv_effort, lower = 1e-6)
     checkmate::assert_number(rho, lower = -1.0, upper = 1.0)
+    checkmate::assert_number(deff, lower = 1e-6, finite = TRUE)
 
-    cv <- sqrt((cv_catch^2 + cv_effort^2 - 2 * rho * cv_catch * cv_effort) / n)
+    cv <- sqrt(deff * (cv_catch^2 + cv_effort^2 - 2 * rho * cv_catch * cv_effort) / n)
   }
 
   cv
+}
+
+
+#' Measure a catch rate's design effect and planning inputs from a design
+#'
+#' Measures, from a pilot or earlier season's design, the inputs
+#' [creel_n_cpue()], [cv_from_n()] and [creel_power()] plan with:
+#' `cv_catch`, `cv_effort` and `rho` from the interviews, and `deff`, the
+#' design effect of the catch rate [estimate_catch_rate()] reports.
+#'
+#' @param design A [creel_design()] with interviews attached by
+#'   [add_interviews()].
+#' @param variance Variance method passed to [estimate_catch_rate()].
+#'   Default `"taylor"`.
+#'
+#' @details
+#' The planners treat interviews as independent draws, so a catch rate's
+#' variance is \eqn{R^2 (CV_{catch}^2 + CV_{effort}^2 - 2 \rho CV_{catch}
+#' CV_{effort}) / n} (Cochran 1977, ch. 6). [estimate_catch_rate()] instead
+#' clusters interviews on the sampled day, and, when strata are pooled, weights
+#' them by each stratum's effort (GH #661, #691). `deff` is the ratio of the
+#' two variances, both computed on the same interviews:
+#' \deqn{\textit{deff} = \widehat{SE}(\hat{R})^2 \Big/ \frac{\hat{R}^2
+#'   (CV_{catch}^2 + CV_{effort}^2 - 2 \rho CV_{catch} CV_{effort})}{n}}
+#' So `creel_n_cpue(cv_catch, cv_effort, rho, cv_target, deff = deff)` asks
+#' for the number of interviews at which the estimator's own CV reaches the
+#' target, rather than the number at which independent interviews would.
+#'
+#' The rate is the ratio of means over complete trips, the form the planning
+#' formula describes: [estimate_catch_rate()] is called with
+#' `estimator = "ratio-of-means"` and, when the design records trip status,
+#' `use_trips = "complete"`.
+#'
+#' A design effect belongs to the number of interviews per day it was
+#' measured at (`interviews_per_day`): in a cluster sample it grows with the
+#' cluster size (Lohr 2022, sec. 5.4). Use it to plan a season that takes
+#' about as many interviews per day over more or fewer days. Taking more
+#' interviews on the same days buys less than the plan says.
+#'
+#' @return A one-row data frame:
+#' \describe{
+#'   \item{`estimate`, `se`}{The catch rate and its standard error from
+#'     [estimate_catch_rate()].}
+#'   \item{`n`}{Interviews the rate used.}
+#'   \item{`n_days`}{Days those interviews came from.}
+#'   \item{`interviews_per_day`}{`n / n_days`.}
+#'   \item{`cv_catch`, `cv_effort`, `rho`}{Per-interview CVs of catch and
+#'     effort, and their correlation, over the same interviews.}
+#'   \item{`deff`}{The design effect.}
+#' }
+#'
+#' @references
+#' Cochran, W.G. 1977. Sampling Techniques, 3rd ed. Wiley, New York.
+#'
+#' Lohr, S.L. 2022. Sampling: Design and Analysis, 3rd ed. CRC Press, Boca
+#' Raton, FL. Sections 5.4 and 7.4.
+#'
+#' @seealso [creel_n_cpue()], [creel_power()], [cv_from_n()]
+#' @family "Planning & Sample Size"
+#' @export
+#'
+#' @examples
+#' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' design <- add_counts(design, example_counts)
+#' design <- add_interviews(design, example_interviews,
+#'   catch = catch_total, effort = hours_fished, trip_status = trip_status
+#' )
+#' # A pilot this small (17 complete trips) warns; a real pilot has more.
+#' pilot <- suppressWarnings(creel_deff_cpue(design))
+#' pilot
+#' creel_n_cpue(pilot$cv_catch, pilot$cv_effort, pilot$rho,
+#'   cv_target = 0.20, deff = pilot$deff
+#' )
+creel_deff_cpue <- function(design, variance = "taylor") {
+  if (!inherits(design, "creel_design")) {
+    creel_abort(c(
+      "{.arg design} must be a {.cls creel_design} object.",
+      "x" = "{.arg design} is {.cls {class(design)[1]}}."
+    ))
+  }
+  if (is.null(design$interviews) || is.null(design$catch_col) ||
+        is.null(design$angler_effort_col)) {
+    creel_abort(c(
+      "{.arg design} has no interviews with catch and effort.",
+      "i" = "Attach them with {.fn add_interviews}."
+    ))
+  }
+  has_status <- !is.null(design$trip_status_col)
+  fit <- if (has_status) {
+    estimate_catch_rate(design, variance = variance, estimator = "ratio-of-means", use_trips = "complete")
+  } else {
+    estimate_catch_rate(design, variance = variance, estimator = "ratio-of-means")
+  }
+  est <- fit$estimates
+  if (nrow(est) != 1L) {
+    creel_abort(c(
+      "The design's catch rate is not one estimate.",
+      "x" = "{.fn estimate_catch_rate} returned {nrow(est)} rows.",
+      "i" = "Measure the design effect on a design without sections."
+    ))
+  }
+
+  # The interviews the rate used: complete trips with a catch and a positive
+  # effort, as estimate_catch_rate() selects them.
+  iv <- design$interviews
+  y <- iv[[design$catch_col]]
+  x <- iv[[design$angler_effort_col]]
+  keep <- !is.na(y) & !is.na(x) & x > 0
+  if (has_status) keep <- keep & iv[[design$trip_status_col]] %in% "complete"
+  y <- y[keep]
+  x <- x[keep]
+  n <- length(y)
+  if (n != est$n) {
+    creel_abort(c(
+      "Could not match the interviews the catch rate used.",
+      "x" = "{.fn estimate_catch_rate} used {est$n}; {n} were selected here."
+    ))
+  }
+  cv_c <- stats::sd(y) / mean(y)
+  cv_e <- stats::sd(x) / mean(x)
+  rho <- stats::cor(y, x)
+  v_srs <- est$estimate^2 * (cv_c^2 + cv_e^2 - 2 * rho * cv_c * cv_e) / n
+  n_days <- length(unique(iv[[design$date_col]][keep]))
+
+  data.frame(
+    estimate = est$estimate,
+    se = est$se,
+    n = n,
+    n_days = n_days,
+    interviews_per_day = n / n_days,
+    cv_catch = cv_c,
+    cv_effort = cv_e,
+    rho = rho,
+    deff = est$se^2 / v_srs,
+    stringsAsFactors = FALSE
+  )
 }

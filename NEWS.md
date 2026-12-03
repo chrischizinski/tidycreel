@@ -811,6 +811,18 @@
 
 ## New features
 
+* The CPUE planners account for interviews clustered on days (#699).
+  `creel_n_cpue()`, `cv_from_n(type = "cpue")`, `creel_power()` and
+  `power_creel()` take a `deff` argument, the design effect of the catch rate.
+  They treated every interview as independent, while the rate
+  `estimate_catch_rate()` reports clusters interviews on the sampled day, so
+  when catch rates vary from day to day a plan promised more precision than
+  the estimate later reported: on a simulated season with a design effect of
+  4, a plan for a CV of 0.10 delivered 0.24. The default `deff = 1` keeps
+  existing plans unchanged. New `creel_deff_cpue()` measures `deff`, with
+  `cv_catch`, `cv_effort` and `rho`, from a pilot or earlier season's design.
+  `creel_power()`'s `cv_historical` is documented as the per-interview CV.
+
 * `check_interview_coverage()` accepts `periods` and `fishing_hours` that vary
   by date, such as the output of `daylight_shifts()` (#712). They were
   refused. The plan layer is now evaluated on every calendar date of each
