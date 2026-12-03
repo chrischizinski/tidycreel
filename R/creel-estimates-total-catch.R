@@ -147,6 +147,13 @@
 #'   `by = species`, each species gets its own rate per group, zero-filled
 #'   over every trip in the group (a species no one in the group caught has a
 #'   rate of 0), and the `rate_groups` rates carry a species column.
+#'   A group's rate pools its strata's interviews with equal weights, which
+#'   assumes the strata share one rate: when they do not, the rate leans toward
+#'   the strata interviewed most heavily, not those fished most. A warning
+#'   (class `creel_warning_rate_group_heterogeneous`) says so when the
+#'   strata's rates differ (a Wald test, p < 0.05) and the group's rate is
+#'   more than 10 percent from the effort-weighted one, \eqn{\sum_h E_h R_h /
+#'   \sum_h E_h} (GH #697). Split such a group.
 #' @return A creel_estimates S3 object with method = "product-total-catch".
 #'   The \code{estimator} component records the rate estimator this total is a
 #'   product of, as you asked for it: \code{method} names the product form and
