@@ -880,8 +880,8 @@ warn_rate_group_heterogeneity <- function(design, metric, target, alpha = 0.05, 
     }
   }
   if (length(flagged) > 0L) {
-    detail <- paste0(flagged, " (", sprintf("%+.0f", 100 * shifts), "%)")
-    help_topic <- paste0("?estimate_total_", metric)
+    detail <- paste0(flagged, " (", sprintf("%+.0f", 100 * shifts), "%)") # nolint: object_usage_linter
+    help_topic <- paste0("?estimate_total_", metric) # nolint: object_usage_linter
     creel_warn(
       c(
         "!" = "Rate group{?s} {.val {flagged}} pool{?s/} strata whose rates differ.",
