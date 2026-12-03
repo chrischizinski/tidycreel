@@ -8184,8 +8184,11 @@ estimate_cpue_total <- function(design, variance_method, conf_level, estimator =
     interviews_data <- interviews_data[!zero_effort, , drop = FALSE]
   }
 
-  # Build temporary survey design from filtered data if filtering occurred
-  if (any(zero_effort)) {
+  # Build temporary survey design from filtered data if filtering occurred.
+  # Missing-effort rows count too: the original survey still holds them, and
+  # svyratio() then returns NA after the warning said they were excluded
+  # (GH #694). The harvest helpers already rebuild on both.
+  if (any(na_effort) || any(zero_effort)) {
     # Get strata column(s) from original design
     strata_cols <- design$strata_cols
     strata_formula <- if (!is.null(strata_cols) && length(strata_cols) > 0) {
@@ -8357,6 +8360,19 @@ estimate_cpue_grouped <- function(
     interviews_data <- interviews_data[!zero_effort, , drop = FALSE]
   }
 
+  # Nothing left to estimate from: refuse, as the ungrouped rate does, rather
+  # than hand svyby() an empty survey (GH #694).
+  if (nrow(interviews_data) == 0L) {
+    creel_abort(
+      c(
+        "No interviews have a usable effort.",
+        "x" = "Every interview's effort is missing or zero, so there is no rate to estimate.",
+        "i" = "Check the effort column given to {.fn add_interviews}."
+      ),
+      class = c("creel_error_no_usable_effort", "creel_error_invalid_input")
+    )
+  }
+
   # Determine method based on estimator
   if (estimator %in% c("mor", "mortr")) {
     # Mean-of-ratios: add ratio column, and party-size weights (GH #513)
@@ -8373,7 +8389,7 @@ estimate_cpue_grouped <- function(
   }
 
   # Build temporary survey design from filtered data (or with ratio column for MOR)
-  if (any(zero_effort) || estimator %in% c("mor", "mortr")) {
+  if (any(na_effort) || any(zero_effort) || estimator %in% c("mor", "mortr")) { # GH #694
     # Get strata column(s) from original design
     strata_cols <- design$strata_cols
     strata_formula <- if (!is.null(strata_cols) && length(strata_cols) > 0) {
