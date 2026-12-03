@@ -845,7 +845,8 @@
   interviewed strata: -59 percent on a simulated season. The warning
   (`creel_warning_rate_group_heterogeneous`) fires when a Wald test finds
   the strata's rates differ and the group's rate is more than 10 percent
-  from the effort-weighted one. Estimates are unchanged.
+  from the effort-weighted one, both on the all-species ratio of means
+  whatever estimator the total uses. Estimates are unchanged.
 
 * `check_interview_coverage()` accepts `periods` and `fishing_hours` that vary
   by date, such as the output of `daylight_shifts()` (#712). They were
