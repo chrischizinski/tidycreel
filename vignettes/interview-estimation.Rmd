@@ -188,9 +188,9 @@ data(example_ages)
 data(example_catch)
 head(example_ages)
 
-# Ages are read from a subsample of the catch, so the age-class totals are
-# scaled onto the reported catch. Grouping by species needs this table, which
-# is the only record of catch per species.
+# Ages are read from a subsample of the catch, so each stratum's age-class
+# totals are scaled onto that stratum's season catch. Grouping by species
+# needs this table, which is the only record of catch per species.
 design <- add_catch(
   design,
   example_catch,
@@ -217,10 +217,13 @@ ad <- est_age_distribution(design, by = species)
 print(ad)
 ```
 
-Ages come from a subsample of the catch, so `est_age_distribution()` reports a
-two-phase estimate: the age composition among aged fish, scaled onto the
-design-estimated reported catch. The call warns when it rescales, naming the
-factor. Shares (`percent`) are unaffected by how many fish were aged.
+Ages come from a subsample of the catch, so `est_age_distribution()` scales
+each stratum's age composition among aged fish onto that stratum's estimated
+season catch (its effort times its catch rate) and sums the strata. A stratum
+interviewed more heavily than it was fished therefore counts for its catch,
+not for its interviews. The call warns when it rescales, naming the factor,
+and warns again when a stratum caught a species but aged none of it: that
+stratum's fish are left out, and the warning says how many.
 
 Each row is one integer age class. The `estimate` column is the
 survey-design-weighted count of fish at that age, `percent` is the within-species
