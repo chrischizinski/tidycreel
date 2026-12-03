@@ -101,6 +101,9 @@ days are weighted up (see \code{\link[=check_interview_weighting]{check_intervie
 \item{\code{creel_warning_rate_group_heterogeneous}}{Tier 1. A rate group pools
 strata whose rates differ, interviewed out of proportion to their
 effort, so the group's rate departs from the effort-weighted one.}
+\item{\code{creel_warning_composition_unmeasured_strata}}{Tier 1. A length or age
+distribution left out strata that caught the fish but measured none of
+them, so it sums to less than the season catch.}
 \item{\code{creel_warning_zero_catch_excluded}}{Tier 1. Trips that caught
 none of a species were left out, so the rate is among trips that caught
 it.}

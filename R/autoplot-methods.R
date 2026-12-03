@@ -220,6 +220,7 @@ autoplot.creel_estimates <- function(object, title = NULL, theme = c("default", 
 #' data(example_lengths)
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status

@@ -56,9 +56,11 @@ parameters \code{a} and \code{b} as known without error unless their standard er
 are supplied (see Details). Before GH #311 the bin counts were treated as
 uncorrelated, which under-estimated the variance.
 
-Since GH #310 the counts supplied by \code{\link[=est_length_distribution]{est_length_distribution()}} describe the
-\strong{reported catch} rather than the measured subsample, so \code{biomass_estimate}
-is a catch biomass. It previously described only the fish that were measured.
+Since GH #696 the counts supplied by \code{\link[=est_length_distribution]{est_length_distribution()}} describe the
+\strong{season's catch}, each stratum's measured composition scaled onto that
+stratum's catch, so \code{biomass_estimate} is a season catch biomass. Before
+GH #310 it described only the fish that were measured; between #310 and
+#696, the interviewed catch.
 }
 \details{
 For each length bin h with midpoint \eqn{L_h = (\text{bin\_lower} +
@@ -138,6 +140,8 @@ data(example_catch)
 
 
 design <- creel_design(example_calendar, date = date, strata = day_type)
+# Counts give each stratum's effort, which scales its fish onto the season.
+design <- add_counts(design, example_counts)
 design <- add_interviews(design, example_interviews,
   catch = catch_total, effort = hours_fished, harvest = catch_kept,
   trip_status = trip_status

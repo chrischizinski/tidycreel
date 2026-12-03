@@ -46,6 +46,8 @@
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status
@@ -69,14 +71,15 @@
 #'
 #' est_age_distribution(design, by = species)
 #'
-#' @section Two-phase estimation onto the reported catch:
+#' @section Scaling onto the season's catch:
 #' Ages are read from a **subsample** of the catch, exactly as lengths are, so
-#' the age-class totals are scaled onto the design-estimated reported total
-#' rather than reporting the subsample: \eqn{\hat{N}_a = \hat{p}_a \hat{T}}.
-#' See [est_length_distribution()] for the estimator, its variance, and where
-#' \eqn{\hat{T}} comes from. `percent` and `cumulative_percent` are unaffected.
-#' The call warns when it rescales and aborts when no total is available
-#' (GH #310).
+#' each stratum's aged composition is scaled onto that stratum's estimated
+#' season catch and the strata summed:
+#' \eqn{\hat{N}_a = \sum_h \hat{T}_h \hat{p}_{ha}} (GH #310, #696). The
+#' design needs counts attached with [add_counts()]. A stratum that caught the
+#' group but aged none of it is left out with a warning. See
+#' [est_length_distribution()] for the estimator, its variance, and where the
+#' catch comes from.
 #'
 #' @family "Estimation"
 #' @export
@@ -458,6 +461,8 @@ est_age_distribution <- function(
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status
