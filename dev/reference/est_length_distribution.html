@@ -7,10 +7,12 @@ internal interview survey design so the result reflects the survey design
 rather than only the observed sample.
 The estimator returns one row per occupied length bin, with weighted totals,
 standard errors, confidence intervals, and within-group percentages.
-Lengths are measured on a subsample of the catch, so the bin totals are
-scaled onto the design-estimated reported catch rather than reporting the
-subsample itself. See the section below; the call warns whenever it rescales,
-and aborts when the design carries no total to scale to."><meta property="og:description" content="est_length_distribution() estimates a pressure-weighted length-frequency
+Lengths are measured on a subsample of the catch, so each stratum's
+measured composition is scaled onto that stratum's estimated season catch,
+and the strata summed. The result describes the season's catch, and needs
+counts attached with add_counts(). See the section below; the call warns
+whenever it rescales, and aborts when the design carries no total to scale
+to."><meta property="og:description" content="est_length_distribution() estimates a pressure-weighted length-frequency
 distribution from fish length data attached via add_lengths(). Unlike
 summarize_length_freq(), which reports raw sample frequencies,
 est_length_distribution() aggregates interview-level bin counts through the
@@ -18,10 +20,12 @@ internal interview survey design so the result reflects the survey design
 rather than only the observed sample.
 The estimator returns one row per occupied length bin, with weighted totals,
 standard errors, confidence intervals, and within-group percentages.
-Lengths are measured on a subsample of the catch, so the bin totals are
-scaled onto the design-estimated reported catch rather than reporting the
-subsample itself. See the section below; the call warns whenever it rescales,
-and aborts when the design carries no total to scale to."><meta property="og:image" content="https://chrischizinski.com/tidycreel/logo.png"><meta name="robots" content="noindex"></head><body>
+Lengths are measured on a subsample of the catch, so each stratum's
+measured composition is scaled onto that stratum's estimated season catch,
+and the strata summed. The result describes the season's catch, and needs
+counts attached with add_counts(). See the section below; the call warns
+whenever it rescales, and aborts when the design carries no total to scale
+to."><meta property="og:image" content="https://chrischizinski.com/tidycreel/logo.png"><meta name="robots" content="noindex"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -103,10 +107,12 @@ internal interview survey design so the result reflects the survey design
 rather than only the observed sample.</p>
 <p>The estimator returns one row per occupied length bin, with weighted totals,
 standard errors, confidence intervals, and within-group percentages.</p>
-<p>Lengths are measured on a <strong>subsample</strong> of the catch, so the bin totals are
-scaled onto the design-estimated reported catch rather than reporting the
-subsample itself. See the section below; the call warns whenever it rescales,
-and aborts when the design carries no total to scale to.</p>
+<p>Lengths are measured on a <strong>subsample</strong> of the catch, so each stratum's
+measured composition is scaled onto that stratum's estimated season catch,
+and the strata summed. The result describes the season's catch, and needs
+counts attached with <code><a href="add_counts.html">add_counts()</a></code>. See the section below; the call warns
+whenever it rescales, and aborts when the design carries no total to scale
+to.</p>
     </div>
 
     <div class="section level2">
@@ -178,34 +184,55 @@ fish to the group. It is therefore constant across every bin of a group,
 and is neither a per-bin sample size nor a count of fish.</p>
     </div>
     <div class="section level2">
-    <h2 id="two-phase-estimation-onto-the-reported-catch">Two-phase estimation onto the reported catch<a class="anchor" aria-label="anchor" href="#two-phase-estimation-onto-the-reported-catch"></a></h2>
+    <h2 id="scaling-onto-the-season-s-catch">Scaling onto the season's catch<a class="anchor" aria-label="anchor" href="#scaling-onto-the-season-s-catch"></a></h2>
 
 
 <p>Lengths are a second-phase sample: interviews report how many fish were
 caught, and some subset of those fish get measured. Expanding the measured
 fish through the interview design alone estimates <em>the total number of fish
-that happened to be measured</em>, which is not the catch — on this package's
-example data it returns 14 against a reported harvest of 77. Because
+that happened to be measured</em>, which is not the catch – on this package's
+example data it returned 14 against a reported harvest of 77. Because
 <code><a href="est_biomass.html">est_biomass()</a></code> multiplies these counts by weight-at-length and calls the
 result total biomass, the error propagated to a headline number (GH #310).</p>
-<p>The estimator is therefore two-phase (double sampling, Cochran 1977 §12.9 —
-the same structure used for the camera calibration ratio). For bin \(h\):
-$$\hat{p}_h = \hat{N}_h^{\text{meas}} / \sum_j \hat{N}_j^{\text{meas}},
-  \qquad \hat{N}_h = \hat{p}_h \hat{T}$$
-where \(\hat{T}\) is the design-estimated reported total for the group.
-Both parts come from a single <code><a href="https://rdrr.io/pkg/survey/man/surveysummary.html" class="external-link">svytotal()</a></code> call, so the covariance between a
-bin and the reported total is estimated rather than assumed away, and the
-standard error is the delta method over that joint covariance.</p>
-<p>What this changes: <code>estimate</code>, <code>se</code> and the confidence bounds now describe
-the reported catch. <code>percent</code> and <code>cumulative_percent</code> are unchanged — a
-share is invariant to the subsample size, which is why the <em>shape</em> of the
-distribution was always correct and only its <em>level</em> was not.</p>
-<p>Where \(\hat{T}\) comes from depends on the grouping. A species group can
-only be scaled by that species' own total, which lives in the table attached
-by <code><a href="add_catch.html">add_catch()</a></code>; grouping by species without it is refused rather than
-scaled by the all-species total. Any other grouping uses the interview-level
-column (<code>catch</code> or <code>harvest</code> from <code><a href="add_interviews.html">add_interviews()</a></code>), with release implied
-as caught - harvested so that harvest and release sum back to catch.</p>
+<p>Scaling the pooled interviews onto the interviewed catch fixed the level
+but not the weighting: every interview counted alike, so a stratum
+interviewed out of proportion to how much it was fished pulled the
+distribution toward its own fish (GH #696). The estimator therefore works
+stratum by stratum. For stratum \(h\) and bin \(j\):
+$$\hat{N}_j = \sum_h \hat{T}_h \, \hat{p}_{hj}, \qquad
+  \hat{T}_h = \hat{E}_h \, \hat{Y}_h / \hat{X}_h, \qquad
+  \hat{p}_{hj} = \hat{M}_{hj} / \sum_k \hat{M}_{hk}$$
+where \(\hat{E}_h\) is the stratum's estimated effort from
+<code><a href="estimate_effort.html">estimate_effort()</a></code>, \(\hat{Y}_h / \hat{X}_h\) its ratio-of-means rate of
+the group's catch over complete trips, and \(\hat{M}_{hj}\) its measured
+fish in bin \(j\) (double sampling, Cochran 1977 sec. 12.9). The bins sum
+to \(\sum_h \hat{T}_h\), the figure <code><a href="estimate_total_catch.html">estimate_total_catch()</a></code> (or harvest,
+or release) reports with <code>estimator = "ratio-of-means"</code> and
+<code>use_trips = "complete"</code>.</p>
+<p>The measured counts, catch and effort come from one <code><a href="https://rdrr.io/pkg/survey/man/surveysummary.html" class="external-link">svytotal()</a></code> over the
+interviews, so their covariance is estimated rather than assumed; the
+effort comes from the counts, a separate sample, and adds its own
+variance. The standard errors are the delta method over both.</p>
+<p>A stratum that caught the group but measured none of it has no
+composition to place its fish by. Its catch is left out, not borrowed from
+other strata, and a warning names the strata and the share of the season's
+catch left out; <code>attr(x, "unmeasured_total")</code> gives it per group. The
+distribution then sums to the catch of the strata that measured fish, and
+<code>percent</code> describes those strata only. A design without counts, a
+stratum whose effort cannot be estimated, or a fished stratum with no
+complete-trip interviews is refused: its catch is unknown, not zero.
+Bus-route and ice designs are refused, since their totals are
+Horvitz-Thompson sums with no stratum effort to scale by. On a sectioned
+design each section's counts give its own effort, and the cells are
+section by stratum.</p>
+<p>The effort's variance uses the same <code>variance</code> method as the interviews.</p>
+<p>Where the group's catch comes from depends on the grouping. A species group
+can only be scaled by that species' own catch, which lives in the table
+attached by <code><a href="add_catch.html">add_catch()</a></code>; grouping by species without it is refused rather
+than scaled by the all-species catch. Any other grouping uses the
+interview-level column (<code>catch</code> or <code>harvest</code> from <code><a href="add_interviews.html">add_interviews()</a></code>), with
+release implied as caught - harvested so that harvest and release sum back
+to catch where every stratum measured both.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -238,6 +265,8 @@ as caught - harvested so that harvest and release sum back to catch.</p>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="creel_design.html">creel_design</a></span><span class="op">(</span><span class="va">example_calendar</span>, date <span class="op">=</span> <span class="va">date</span>, strata <span class="op">=</span> <span class="va">day_type</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># Counts give each stratum's effort, which scales its fish onto the season.</span></span></span>
+<span class="r-in"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="add_counts.html">add_counts</a></span><span class="op">(</span><span class="va">design</span>, <span class="va">example_counts</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="add_interviews.html">add_interviews</a></span><span class="op">(</span><span class="va">design</span>, <span class="va">example_interviews</span>,</span></span>
 <span class="r-in"><span>  catch <span class="op">=</span> <span class="va">catch_total</span>, effort <span class="op">=</span> <span class="va">hours_fished</span>, harvest <span class="op">=</span> <span class="va">catch_kept</span>,</span></span>
 <span class="r-in"><span>  trip_status <span class="op">=</span> <span class="va">trip_status</span></span></span>
@@ -268,36 +297,58 @@ as caught - harvested so that harvest and release sum back to catch.</p>
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="fu">est_length_distribution</span><span class="op">(</span><span class="va">design</span>, by <span class="op">=</span> <span class="va">species</span>, bin_width <span class="op">=</span> <span class="fl">25</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span><span style="color: #BBBB00;">!</span> Length totals were rescaled onto the reported catch.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Measured fish (weighted): 37; reported: 127 -- a factor of 3.43.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> <span style="color: #00BB00;">estimate</span>, <span style="color: #00BB00;">se</span> and the confidence bounds describe the REPORTED catch, estimated</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span>   from the measured subsample. Shares (<span style="color: #00BB00;">percent</span>) are unaffected.</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>    species length_bin bin_lower bin_upper  estimate        se   ci_lower</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1     bass  [225,250)       225       250  2.846154  3.167190 -3.3614250</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2     bass  [250,275)       250       275  2.846154  3.598642 -4.2070555</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3     bass  [275,300)       275       300 17.076923  5.524170  6.2497495</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4     bass  [325,350)       325       350 14.230769  6.757679  0.9859625</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5  panfish  [150,175)       150       175  4.363636  6.462461 -8.3025547</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  panfish  [175,200)       175       200 13.090909  4.246696  4.7675386</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7  panfish  [225,250)       225       250  6.545455  2.123348  2.3837693</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8  walleye  [375,400)       375       400 20.307692  4.707715 11.0807414</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9  walleye  [400,425)       400       425 15.230769 12.021763 -8.3314525</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10 walleye  [425,450)       425       450 15.230769  8.822661 -2.0613282</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11 walleye  [475,500)       475       500  5.076923  2.940887 -0.6871094</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12 walleye  [500,525)       500       525 10.153846  5.881774 -1.3742188</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Rate and effort may be in different units.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;">✖</span> `n_anglers` was not supplied, so the rate is per <span style="font-style: italic;">party</span>-hour while</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   count-derived effort is per angler.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> The product is correct only if every party is one angler. Pass</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   `add_interviews(n_anglers = &lt;col&gt;)` to normalise.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Instantaneous counts were expanded without a period length.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> No `period_length_col` was supplied to `add_counts()`, so the estimate is the</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   count column summed over days.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #BBBB00;">!</span> If that column holds an instantaneous angler count, the result is the anglers</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   present at the counted moments, not angler-hours: a count becomes effort only</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   when multiplied by its period length. The package cannot tell which unit the</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   column is in.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Supply the period each count was randomised within: `add_counts(design,</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   counts, period_length_col = &lt;col&gt;)`.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Repeats on this design are recorded, not printed: see `get_warnings()`.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span><span style="color: #BBBB00;">!</span> Length totals were scaled onto the season's estimated catch.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Measured fish (interview-weighted): 37; season catch: 1742.59 -- a factor of</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   47.1.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> <span style="color: #00BB00;">estimate</span>, <span style="color: #00BB00;">se</span> and the confidence bounds describe the season's catch, each</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   stratum's measured composition scaled onto that stratum's catch (GH #696).</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span><span style="color: #BBBB00;">!</span> Length totals leave out 11% of the season catch: strata that caught it but</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   measured none of it.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;">✖</span> Left out: panfish: weekend (213).</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> <span style="color: #00BB00;">estimate</span> sums to the season catch of the strata with measured fish, and</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   <span style="color: #00BB00;">percent</span> describes those strata only. Measure fish there, or group so those</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   strata are estimated apart. See `?est_length_distribution`.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>    species length_bin bin_lower bin_upper  estimate       se   ci_lower</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1     bass  [225,250)       225       250  26.56579 19.97234 -12.579287</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2     bass  [250,275)       250       275  26.56579 35.22544 -42.474798</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3     bass  [275,300)       275       300 213.35967 57.68410 100.300909</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4     bass  [325,350)       325       350 200.28512 54.91442  92.654822</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5  panfish  [150,175)       150       175  21.06895 29.81753 -37.372335</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6  panfish  [175,200)       175       200  63.20686 45.95537 -26.864008</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7  panfish  [225,250)       225       250  31.60343 22.97768 -13.432004</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8  walleye  [375,400)       375       400 377.20180 54.07237 271.221903</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9  walleye  [400,425)       400       425 612.77341 98.22990 420.246335</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10 walleye  [425,450)       425       450  84.97811 45.05632  -3.330659</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11 walleye  [475,500)       475       500  28.32604 15.01877  -1.110220</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12 walleye  [500,525)       500       525  56.65208 30.03755  -2.220439</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     ci_upper percent cumulative_percent n</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1   9.053733     7.7                7.7 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2   9.899363     7.7               15.4 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3  27.904097    46.2               61.5 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 4  27.475576    38.5              100.0 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 5  17.029827    18.2               18.2 2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 6  21.414280    54.5               72.7 2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 7  10.707140    27.3              100.0 2</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 8  29.534643    30.8               30.8 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 9  38.792991    23.1               53.8 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 10 32.522867    23.1               76.9 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 11 10.840956     7.7               84.6 3</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 12 21.681911    15.4              100.0 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1   65.71087     5.7                5.7 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2   95.60638     5.7               11.4 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3  326.41843    45.7               57.1 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 4  307.91541    42.9              100.0 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 5   79.51024    18.2               18.2 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 6  153.27773    54.5               72.7 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 7   76.63886    27.3              100.0 2</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 8  483.18169    32.5               32.5 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 9  805.30048    52.8               85.3 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 10 173.28689     7.3               92.7 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 11  57.76230     2.4               95.1 3</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 12 115.52459     4.9              100.0 3</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

@@ -14,11 +14,13 @@ The estimator returns one row per occupied length bin, with weighted
 totals, standard errors, confidence intervals, and within-group
 percentages.
 
-Lengths are measured on a **subsample** of the catch, so the bin totals
-are scaled onto the design-estimated reported catch rather than
-reporting the subsample itself. See the section below; the call warns
-whenever it rescales, and aborts when the design carries no total to
-scale to.
+Lengths are measured on a **subsample** of the catch, so each stratum's
+measured composition is scaled onto that stratum's estimated season
+catch, and the strata summed. The result describes the season's catch,
+and needs counts attached with
+[`add_counts()`](https://chrischizinski.com/tidycreel/dev/reference/add_counts.md).
+See the section below; the call warns whenever it rescales, and aborts
+when the design carries no total to scale to.
 
 ## Usage
 
@@ -88,45 +90,67 @@ reaching 100.
 fish to the group. It is therefore constant across every bin of a group,
 and is neither a per-bin sample size nor a count of fish.
 
-## Two-phase estimation onto the reported catch
+## Scaling onto the season's catch
 
 Lengths are a second-phase sample: interviews report how many fish were
 caught, and some subset of those fish get measured. Expanding the
 measured fish through the interview design alone estimates *the total
-number of fish that happened to be measured*, which is not the catch —
-on this package's example data it returns 14 against a reported harvest
+number of fish that happened to be measured*, which is not the catch –
+on this package's example data it returned 14 against a reported harvest
 of 77. Because
 [`est_biomass()`](https://chrischizinski.com/tidycreel/dev/reference/est_biomass.md)
 multiplies these counts by weight-at-length and calls the result total
 biomass, the error propagated to a headline number (GH \#310).
 
-The estimator is therefore two-phase (double sampling, Cochran 1977
-§12.9 — the same structure used for the camera calibration ratio). For
-bin \\h\\: \$\$\hat{p}\_h = \hat{N}\_h^{\text{meas}} / \sum_j
-\hat{N}\_j^{\text{meas}}, \qquad \hat{N}\_h = \hat{p}\_h \hat{T}\$\$
-where \\\hat{T}\\ is the design-estimated reported total for the group.
-Both parts come from a single
-[`svytotal()`](https://rdrr.io/pkg/survey/man/surveysummary.html) call,
-so the covariance between a bin and the reported total is estimated
-rather than assumed away, and the standard error is the delta method
-over that joint covariance.
+Scaling the pooled interviews onto the interviewed catch fixed the level
+but not the weighting: every interview counted alike, so a stratum
+interviewed out of proportion to how much it was fished pulled the
+distribution toward its own fish (GH \#696). The estimator therefore
+works stratum by stratum. For stratum \\h\\ and bin \\j\\:
+\$\$\hat{N}\_j = \sum_h \hat{T}\_h \\ \hat{p}\_{hj}, \qquad \hat{T}\_h =
+\hat{E}\_h \\ \hat{Y}\_h / \hat{X}\_h, \qquad \hat{p}\_{hj} =
+\hat{M}\_{hj} / \sum_k \hat{M}\_{hk}\$\$ where \\\hat{E}\_h\\ is the
+stratum's estimated effort from
+[`estimate_effort()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_effort.md),
+\\\hat{Y}\_h / \hat{X}\_h\\ its ratio-of-means rate of the group's catch
+over complete trips, and \\\hat{M}\_{hj}\\ its measured fish in bin
+\\j\\ (double sampling, Cochran 1977 sec. 12.9). The bins sum to
+\\\sum_h \hat{T}\_h\\, the figure
+[`estimate_total_catch()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_total_catch.md)
+(or harvest, or release) reports with `estimator = "ratio-of-means"` and
+`use_trips = "complete"`.
 
-What this changes: `estimate`, `se` and the confidence bounds now
-describe the reported catch. `percent` and `cumulative_percent` are
-unchanged — a share is invariant to the subsample size, which is why the
-*shape* of the distribution was always correct and only its *level* was
-not.
+The measured counts, catch and effort come from one
+[`svytotal()`](https://rdrr.io/pkg/survey/man/surveysummary.html) over
+the interviews, so their covariance is estimated rather than assumed;
+the effort comes from the counts, a separate sample, and adds its own
+variance. The standard errors are the delta method over both.
 
-Where \\\hat{T}\\ comes from depends on the grouping. A species group
-can only be scaled by that species' own total, which lives in the table
-attached by
+A stratum that caught the group but measured none of it has no
+composition to place its fish by. Its catch is left out, not borrowed
+from other strata, and a warning names the strata and the share of the
+season's catch left out; `attr(x, "unmeasured_total")` gives it per
+group. The distribution then sums to the catch of the strata that
+measured fish, and `percent` describes those strata only. A design
+without counts, a stratum whose effort cannot be estimated, or a fished
+stratum with no complete-trip interviews is refused: its catch is
+unknown, not zero. Bus-route and ice designs are refused, since their
+totals are Horvitz-Thompson sums with no stratum effort to scale by. On
+a sectioned design each section's counts give its own effort, and the
+cells are section by stratum.
+
+The effort's variance uses the same `variance` method as the interviews.
+
+Where the group's catch comes from depends on the grouping. A species
+group can only be scaled by that species' own catch, which lives in the
+table attached by
 [`add_catch()`](https://chrischizinski.com/tidycreel/dev/reference/add_catch.md);
 grouping by species without it is refused rather than scaled by the
-all-species total. Any other grouping uses the interview-level column
+all-species catch. Any other grouping uses the interview-level column
 (`catch` or `harvest` from
 [`add_interviews()`](https://chrischizinski.com/tidycreel/dev/reference/add_interviews.md)),
 with release implied as caught - harvested so that harvest and release
-sum back to catch.
+sum back to catch where every stratum measured both.
 
 ## See also
 
@@ -159,6 +183,8 @@ data(example_catch)
 
 
 design <- creel_design(example_calendar, date = date, strata = day_type)
+# Counts give each stratum's effort, which scales its fish onto the season.
+design <- add_counts(design, example_counts)
 design <- add_interviews(design, example_interviews,
   catch = catch_total, effort = hours_fished, harvest = catch_kept,
   trip_status = trip_status
@@ -189,34 +215,56 @@ design <- add_lengths(design, example_lengths,
 )
 
 est_length_distribution(design, by = species, bin_width = 25)
-#> Warning: ! Length totals were rescaled onto the reported catch.
-#> ℹ Measured fish (weighted): 37; reported: 127 -- a factor of 3.43.
-#> ℹ estimate, se and the confidence bounds describe the REPORTED catch, estimated
-#>   from the measured subsample. Shares (percent) are unaffected.
-#>    species length_bin bin_lower bin_upper  estimate        se   ci_lower
-#> 1     bass  [225,250)       225       250  2.846154  3.167190 -3.3614250
-#> 2     bass  [250,275)       250       275  2.846154  3.598642 -4.2070555
-#> 3     bass  [275,300)       275       300 17.076923  5.524170  6.2497495
-#> 4     bass  [325,350)       325       350 14.230769  6.757679  0.9859625
-#> 5  panfish  [150,175)       150       175  4.363636  6.462461 -8.3025547
-#> 6  panfish  [175,200)       175       200 13.090909  4.246696  4.7675386
-#> 7  panfish  [225,250)       225       250  6.545455  2.123348  2.3837693
-#> 8  walleye  [375,400)       375       400 20.307692  4.707715 11.0807414
-#> 9  walleye  [400,425)       400       425 15.230769 12.021763 -8.3314525
-#> 10 walleye  [425,450)       425       450 15.230769  8.822661 -2.0613282
-#> 11 walleye  [475,500)       475       500  5.076923  2.940887 -0.6871094
-#> 12 walleye  [500,525)       500       525 10.153846  5.881774 -1.3742188
+#> Warning: Rate and effort may be in different units.
+#> ✖ `n_anglers` was not supplied, so the rate is per party-hour while
+#>   count-derived effort is per angler.
+#> ℹ The product is correct only if every party is one angler. Pass
+#>   `add_interviews(n_anglers = <col>)` to normalise.
+#> Warning: Instantaneous counts were expanded without a period length.
+#> ℹ No `period_length_col` was supplied to `add_counts()`, so the estimate is the
+#>   count column summed over days.
+#> ! If that column holds an instantaneous angler count, the result is the anglers
+#>   present at the counted moments, not angler-hours: a count becomes effort only
+#>   when multiplied by its period length. The package cannot tell which unit the
+#>   column is in.
+#> ℹ Supply the period each count was randomised within: `add_counts(design,
+#>   counts, period_length_col = <col>)`.
+#> ℹ Repeats on this design are recorded, not printed: see `get_warnings()`.
+#> Warning: ! Length totals were scaled onto the season's estimated catch.
+#> ℹ Measured fish (interview-weighted): 37; season catch: 1742.59 -- a factor of
+#>   47.1.
+#> ℹ estimate, se and the confidence bounds describe the season's catch, each
+#>   stratum's measured composition scaled onto that stratum's catch (GH #696).
+#> Warning: ! Length totals leave out 11% of the season catch: strata that caught it but
+#>   measured none of it.
+#> ✖ Left out: panfish: weekend (213).
+#> ℹ estimate sums to the season catch of the strata with measured fish, and
+#>   percent describes those strata only. Measure fish there, or group so those
+#>   strata are estimated apart. See `?est_length_distribution`.
+#>    species length_bin bin_lower bin_upper  estimate       se   ci_lower
+#> 1     bass  [225,250)       225       250  26.56579 19.97234 -12.579287
+#> 2     bass  [250,275)       250       275  26.56579 35.22544 -42.474798
+#> 3     bass  [275,300)       275       300 213.35967 57.68410 100.300909
+#> 4     bass  [325,350)       325       350 200.28512 54.91442  92.654822
+#> 5  panfish  [150,175)       150       175  21.06895 29.81753 -37.372335
+#> 6  panfish  [175,200)       175       200  63.20686 45.95537 -26.864008
+#> 7  panfish  [225,250)       225       250  31.60343 22.97768 -13.432004
+#> 8  walleye  [375,400)       375       400 377.20180 54.07237 271.221903
+#> 9  walleye  [400,425)       400       425 612.77341 98.22990 420.246335
+#> 10 walleye  [425,450)       425       450  84.97811 45.05632  -3.330659
+#> 11 walleye  [475,500)       475       500  28.32604 15.01877  -1.110220
+#> 12 walleye  [500,525)       500       525  56.65208 30.03755  -2.220439
 #>     ci_upper percent cumulative_percent n
-#> 1   9.053733     7.7                7.7 3
-#> 2   9.899363     7.7               15.4 3
-#> 3  27.904097    46.2               61.5 3
-#> 4  27.475576    38.5              100.0 3
-#> 5  17.029827    18.2               18.2 2
-#> 6  21.414280    54.5               72.7 2
-#> 7  10.707140    27.3              100.0 2
-#> 8  29.534643    30.8               30.8 3
-#> 9  38.792991    23.1               53.8 3
-#> 10 32.522867    23.1               76.9 3
-#> 11 10.840956     7.7               84.6 3
-#> 12 21.681911    15.4              100.0 3
+#> 1   65.71087     5.7                5.7 3
+#> 2   95.60638     5.7               11.4 3
+#> 3  326.41843    45.7               57.1 3
+#> 4  307.91541    42.9              100.0 3
+#> 5   79.51024    18.2               18.2 2
+#> 6  153.27773    54.5               72.7 2
+#> 7   76.63886    27.3              100.0 2
+#> 8  483.18169    32.5               32.5 3
+#> 9  805.30048    52.8               85.3 3
+#> 10 173.28689     7.3               92.7 3
+#> 11  57.76230     2.4               95.1 3
+#> 12 115.52459     4.9              100.0 3
 ```

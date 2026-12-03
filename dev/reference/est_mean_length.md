@@ -78,6 +78,8 @@ data(example_catch)
 
 
 design <- creel_design(example_calendar, date = date, strata = day_type)
+# Counts give each stratum's effort, which scales its fish onto the season.
+design <- add_counts(design, example_counts)
 design <- add_interviews(design, example_interviews,
   catch = catch_total, effort = hours_fished, harvest = catch_kept,
   trip_status = trip_status
@@ -108,13 +110,35 @@ design <- add_lengths(design, example_lengths,
 )
 
 ld <- est_length_distribution(design, by = species, bin_width = 25)
-#> Warning: ! Length totals were rescaled onto the reported catch.
-#> ℹ Measured fish (weighted): 37; reported: 127 -- a factor of 3.43.
-#> ℹ estimate, se and the confidence bounds describe the REPORTED catch, estimated
-#>   from the measured subsample. Shares (percent) are unaffected.
+#> Warning: Rate and effort may be in different units.
+#> ✖ `n_anglers` was not supplied, so the rate is per party-hour while
+#>   count-derived effort is per angler.
+#> ℹ The product is correct only if every party is one angler. Pass
+#>   `add_interviews(n_anglers = <col>)` to normalise.
+#> Warning: Instantaneous counts were expanded without a period length.
+#> ℹ No `period_length_col` was supplied to `add_counts()`, so the estimate is the
+#>   count column summed over days.
+#> ! If that column holds an instantaneous angler count, the result is the anglers
+#>   present at the counted moments, not angler-hours: a count becomes effort only
+#>   when multiplied by its period length. The package cannot tell which unit the
+#>   column is in.
+#> ℹ Supply the period each count was randomised within: `add_counts(design,
+#>   counts, period_length_col = <col>)`.
+#> ℹ Repeats on this design are recorded, not printed: see `get_warnings()`.
+#> Warning: ! Length totals were scaled onto the season's estimated catch.
+#> ℹ Measured fish (interview-weighted): 37; season catch: 1742.59 -- a factor of
+#>   47.1.
+#> ℹ estimate, se and the confidence bounds describe the season's catch, each
+#>   stratum's measured composition scaled onto that stratum's catch (GH #696).
+#> Warning: ! Length totals leave out 11% of the season catch: strata that caught it but
+#>   measured none of it.
+#> ✖ Left out: panfish: weekend (213).
+#> ℹ estimate sums to the season catch of the strata with measured fish, and
+#>   percent describes those strata only. Measure fish there, or group so those
+#>   strata are estimated apart. See `?est_length_distribution`.
 est_mean_length(ld)
 #>   species mean_length mean_length_se mean_length_ci_lower mean_length_ci_upper
-#> 1    bass    300.9615      11.551730             278.3206             323.6025
+#> 1    bass    304.6856       5.706907             293.5002             315.8709
 #> 2 panfish    196.5909       9.297521             178.3681             214.8137
-#> 3 walleye    431.7308      14.297167             403.7088             459.7527
+#> 3 walleye    412.9173       4.429931             404.2348             421.5998
 ```

@@ -380,9 +380,9 @@ head(example_ages)
 #> 5            2    bass   3  harvest
 #> 6            6 walleye   6  harvest
 
-# Ages are read from a subsample of the catch, so the age-class totals are
-# scaled onto the reported catch. Grouping by species needs this table, which
-# is the only record of catch per species.
+# Ages are read from a subsample of the catch, so each stratum's age-class
+# totals are scaled onto that stratum's season catch. Grouping by species
+# needs this table, which is the only record of catch per species.
 design <- add_catch(
   design,
   example_catch,
@@ -406,29 +406,49 @@ design <- add_ages(
 
 # Estimate weighted age frequency by species
 ad <- est_age_distribution(design, by = species)
-#> Warning: ! Age totals were rescaled onto the reported catch.
-#> ℹ Measured fish (weighted): 18; reported: 127 -- a factor of 7.06.
-#> ℹ estimate, se and the confidence bounds describe the REPORTED catch, estimated
-#>   from the measured subsample. Shares (percent) are unaffected.
+#> Warning: ! Age totals were scaled onto the season's estimated catch.
+#> ℹ Aged fish (interview-weighted): 18; season catch: 739.216 -- a factor of
+#>   41.1.
+#> ℹ estimate, se and the confidence bounds describe the season's catch, each
+#>   stratum's measured composition scaled onto that stratum's catch (GH #696).
+#> Warning: ! Age totals leave out 11% of the season catch: strata that caught it but aged
+#>   none of it.
+#> ✖ Left out: panfish: weekend (91).
+#> ℹ estimate sums to the season catch of the strata with measured fish, and
+#>   percent describes those strata only. Age fish there, or group so those strata
+#>   are estimated apart. See `?est_length_distribution`.
 print(ad)
-#>   species age estimate       se  ci_lower ci_upper percent cumulative_percent n
-#> 1    bass   2 14.80000 5.155605  4.695199 24.90480    40.0               40.0 3
-#> 2    bass   3 22.20000 9.232385  4.104858 40.29514    60.0              100.0 3
-#> 3 panfish   0  6.00000 3.720719 -1.292475 13.29248    25.0               25.0 2
-#> 4 panfish   1 12.00000 4.650269  2.885641 21.11436    50.0               75.0 2
-#> 5 panfish   2  6.00000 6.121172 -5.997277 17.99728    25.0              100.0 2
-#> 6 walleye   3 14.66667 4.959092  4.947025 24.38631    22.2               22.2 3
-#> 7 walleye   4 22.00000 7.286466  7.718788 36.28121    33.3               55.6 3
-#> 8 walleye   5 14.66667 4.959092  4.947025 24.38631    22.2               77.8 3
-#> 9 walleye   6 14.66667 9.532271 -4.016242 33.34958    22.2              100.0 3
+#>   species age  estimate       se   ci_lower  ci_upper percent
+#> 1    bass   2  90.94582 20.78887  50.200376 131.69126    46.2
+#> 2    bass   3 106.06941 31.48864  44.352807 167.78602    53.8
+#> 3 panfish   0  12.18571 13.16422 -13.615691  37.98712    25.0
+#> 4 panfish   1  24.37143 19.22726 -13.313312  62.05617    50.0
+#> 5 panfish   2  12.18571 13.36413 -14.007507  38.37894    25.0
+#> 6 walleye   3 144.62786 41.60237  63.088725 226.16700    29.3
+#> 7 walleye   4 164.48607 45.36142  75.579320 253.39281    33.3
+#> 8 walleye   5 144.62786 41.60237  63.088725 226.16700    29.3
+#> 9 walleye   6  39.71640 16.95134   6.492393  72.94041     8.0
+#>   cumulative_percent n
+#> 1               46.2 3
+#> 2              100.0 3
+#> 3               25.0 2
+#> 4               75.0 2
+#> 5              100.0 2
+#> 6               29.3 3
+#> 7               62.6 3
+#> 8               92.0 3
+#> 9              100.0 3
 ```
 
 Ages come from a subsample of the catch, so
 [`est_age_distribution()`](https://chrischizinski.com/tidycreel/dev/reference/est_age_distribution.md)
-reports a two-phase estimate: the age composition among aged fish,
-scaled onto the design-estimated reported catch. The call warns when it
-rescales, naming the factor. Shares (`percent`) are unaffected by how
-many fish were aged.
+scales each stratum’s age composition among aged fish onto that
+stratum’s estimated season catch (its effort times its catch rate) and
+sums the strata. A stratum interviewed more heavily than it was fished
+therefore counts for its catch, not for its interviews. The call warns
+when it rescales, naming the factor, and warns again when a stratum
+caught a species but aged none of it: that stratum’s fish are left out,
+and the warning says how many.
 
 Each row is one integer age class. The `estimate` column is the
 survey-design-weighted count of fish at that age, `percent` is the
@@ -443,9 +463,9 @@ are accepted here.
 # Compute weighted mean age from the distribution object
 est_mean_age(ad)
 #>   species mean_age mean_age_se mean_age_ci_lower mean_age_ci_upper
-#> 1    bass 2.600000   0.1301985          2.344816          2.855184
-#> 2 panfish 1.000000   0.2984698          0.415010          1.584990
-#> 3 walleye 4.444444   0.2576903          3.939381          4.949508
+#> 1    bass 2.538382   0.0931170         2.3558758          2.720888
+#> 2 panfish 1.000000   0.3848546         0.2456988          1.754301
+#> 3 walleye 4.160972   0.1370910         3.8922783          4.429665
 ```
 
 [`est_mean_age()`](https://chrischizinski.com/tidycreel/dev/reference/est_mean_age.md)

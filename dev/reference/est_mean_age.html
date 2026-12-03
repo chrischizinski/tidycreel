@@ -153,6 +153,8 @@ $$\widehat{\text{Var}}(\bar{A}) \approx
 <span class="r-in"><span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="creel_design.html">creel_design</a></span><span class="op">(</span><span class="va">example_calendar</span>, date <span class="op">=</span> <span class="va">date</span>, strata <span class="op">=</span> <span class="va">day_type</span><span class="op">)</span></span></span>
+<span class="r-in"><span><span class="co"># Counts give each stratum's effort, which scales its fish onto the season.</span></span></span>
+<span class="r-in"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="add_counts.html">add_counts</a></span><span class="op">(</span><span class="va">design</span>, <span class="va">example_counts</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">design</span> <span class="op">&lt;-</span> <span class="fu"><a href="add_interviews.html">add_interviews</a></span><span class="op">(</span><span class="va">design</span>, <span class="va">example_interviews</span>,</span></span>
 <span class="r-in"><span>  catch <span class="op">=</span> <span class="va">catch_total</span>, effort <span class="op">=</span> <span class="va">hours_fished</span>, harvest <span class="op">=</span> <span class="va">catch_kept</span>,</span></span>
 <span class="r-in"><span>  trip_status <span class="op">=</span> <span class="va">trip_status</span></span></span>
@@ -181,15 +183,37 @@ $$\widehat{\text{Var}}(\bar{A}) \approx
 <span class="r-in"><span><span class="op">)</span></span></span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="va">ad</span> <span class="op">&lt;-</span> <span class="fu"><a href="est_age_distribution.html">est_age_distribution</a></span><span class="op">(</span><span class="va">design</span>, by <span class="op">=</span> <span class="va">species</span><span class="op">)</span></span></span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span><span style="color: #BBBB00;">!</span> Age totals were rescaled onto the reported catch.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Measured fish (weighted): 18; reported: 127 -- a factor of 7.06.</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> <span style="color: #00BB00;">estimate</span>, <span style="color: #00BB00;">se</span> and the confidence bounds describe the REPORTED catch, estimated</span>
-<span class="r-wrn co"><span class="r-pr">#&gt;</span>   from the measured subsample. Shares (<span style="color: #00BB00;">percent</span>) are unaffected.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Rate and effort may be in different units.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;">✖</span> `n_anglers` was not supplied, so the rate is per <span style="font-style: italic;">party</span>-hour while</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   count-derived effort is per angler.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> The product is correct only if every party is one angler. Pass</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   `add_interviews(n_anglers = &lt;col&gt;)` to normalise.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>Instantaneous counts were expanded without a period length.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> No `period_length_col` was supplied to `add_counts()`, so the estimate is the</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   count column summed over days.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #BBBB00;">!</span> If that column holds an instantaneous angler count, the result is the anglers</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   present at the counted moments, not angler-hours: a count becomes effort only</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   when multiplied by its period length. The package cannot tell which unit the</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   column is in.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Supply the period each count was randomised within: `add_counts(design,</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   counts, period_length_col = &lt;col&gt;)`.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Repeats on this design are recorded, not printed: see `get_warnings()`.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span><span style="color: #BBBB00;">!</span> Age totals were scaled onto the season's estimated catch.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> Aged fish (interview-weighted): 18; season catch: 1742.59 -- a factor of</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   96.8.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> <span style="color: #00BB00;">estimate</span>, <span style="color: #00BB00;">se</span> and the confidence bounds describe the season's catch, each</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   stratum's measured composition scaled onto that stratum's catch (GH #696).</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span><span style="color: #BBBB00;">!</span> Age totals leave out 11% of the season catch: strata that caught it but aged</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   none of it.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #BB0000;">✖</span> Left out: panfish: weekend (213).</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span style="color: #00BBBB;">ℹ</span> <span style="color: #00BB00;">estimate</span> sums to the season catch of the strata with measured fish, and</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   <span style="color: #00BB00;">percent</span> describes those strata only. Age fish there, or group so those strata</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span>   are estimated apart. See `?est_length_distribution`.</span>
 <span class="r-in"><span><span class="fu">est_mean_age</span><span class="op">(</span><span class="va">ad</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   species mean_age mean_age_se mean_age_ci_lower mean_age_ci_upper</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 1    bass 2.600000   0.1301985          2.344816          2.855184</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 2 panfish 1.000000   0.2984698          0.415010          1.584990</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> 3 walleye 4.444444   0.2576903          3.939381          4.949508</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 1    bass 2.537942  0.10035045         2.3412589          2.734625</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 2 panfish 1.000000  0.35785107         0.2986248          1.701375</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> 3 walleye 4.162803  0.09794569         3.9708329          4.354773</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>

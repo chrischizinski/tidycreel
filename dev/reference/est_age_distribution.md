@@ -66,16 +66,18 @@ reaching 100.
 to the group. It is therefore constant across every age class of a
 group, and is neither a per-class sample size nor a count of fish.
 
-## Two-phase estimation onto the reported catch
+## Scaling onto the season's catch
 
 Ages are read from a **subsample** of the catch, exactly as lengths are,
-so the age-class totals are scaled onto the design-estimated reported
-total rather than reporting the subsample: \\\hat{N}\_a = \hat{p}\_a
-\hat{T}\\. See
+so each stratum's aged composition is scaled onto that stratum's
+estimated season catch and the strata summed: \\\hat{N}\_a = \sum_h
+\hat{T}\_h \hat{p}\_{ha}\\ (GH \#310, \#696). The design needs counts
+attached with
+[`add_counts()`](https://chrischizinski.com/tidycreel/dev/reference/add_counts.md).
+A stratum that caught the group but aged none of it is left out with a
+warning. See
 [`est_length_distribution()`](https://chrischizinski.com/tidycreel/dev/reference/est_length_distribution.md)
-for the estimator, its variance, and where \\\hat{T}\\ comes from.
-`percent` and `cumulative_percent` are unaffected. The call warns when
-it rescales and aborts when no total is available (GH \#310).
+for the estimator, its variance, and where the catch comes from.
 
 ## See also
 
@@ -108,6 +110,8 @@ data(example_catch)
 
 
 design <- creel_design(example_calendar, date = date, strata = day_type)
+# Counts give each stratum's effort, which scales its fish onto the season.
+design <- add_counts(design, example_counts)
 design <- add_interviews(design, example_interviews,
   catch = catch_total, effort = hours_fished, harvest = catch_kept,
   trip_status = trip_status
@@ -136,18 +140,50 @@ design <- add_ages(design, example_ages,
 )
 
 est_age_distribution(design, by = species)
-#> Warning: ! Age totals were rescaled onto the reported catch.
-#> ℹ Measured fish (weighted): 18; reported: 127 -- a factor of 7.06.
-#> ℹ estimate, se and the confidence bounds describe the REPORTED catch, estimated
-#>   from the measured subsample. Shares (percent) are unaffected.
-#>   species age estimate       se  ci_lower ci_upper percent cumulative_percent n
-#> 1    bass   2 14.80000 5.155605  4.695199 24.90480    40.0               40.0 3
-#> 2    bass   3 22.20000 9.232385  4.104858 40.29514    60.0              100.0 3
-#> 3 panfish   0  6.00000 3.720719 -1.292475 13.29248    25.0               25.0 2
-#> 4 panfish   1 12.00000 4.650269  2.885641 21.11436    50.0               75.0 2
-#> 5 panfish   2  6.00000 6.121172 -5.997277 17.99728    25.0              100.0 2
-#> 6 walleye   3 14.66667 4.959092  4.947025 24.38631    22.2               22.2 3
-#> 7 walleye   4 22.00000 7.286466  7.718788 36.28121    33.3               55.6 3
-#> 8 walleye   5 14.66667 4.959092  4.947025 24.38631    22.2               77.8 3
-#> 9 walleye   6 14.66667 9.532271 -4.016242 33.34958    22.2              100.0 3
+#> Warning: Rate and effort may be in different units.
+#> ✖ `n_anglers` was not supplied, so the rate is per party-hour while
+#>   count-derived effort is per angler.
+#> ℹ The product is correct only if every party is one angler. Pass
+#>   `add_interviews(n_anglers = <col>)` to normalise.
+#> Warning: Instantaneous counts were expanded without a period length.
+#> ℹ No `period_length_col` was supplied to `add_counts()`, so the estimate is the
+#>   count column summed over days.
+#> ! If that column holds an instantaneous angler count, the result is the anglers
+#>   present at the counted moments, not angler-hours: a count becomes effort only
+#>   when multiplied by its period length. The package cannot tell which unit the
+#>   column is in.
+#> ℹ Supply the period each count was randomised within: `add_counts(design,
+#>   counts, period_length_col = <col>)`.
+#> ℹ Repeats on this design are recorded, not printed: see `get_warnings()`.
+#> Warning: ! Age totals were scaled onto the season's estimated catch.
+#> ℹ Aged fish (interview-weighted): 18; season catch: 1742.59 -- a factor of
+#>   96.8.
+#> ℹ estimate, se and the confidence bounds describe the season's catch, each
+#>   stratum's measured composition scaled onto that stratum's catch (GH #696).
+#> Warning: ! Age totals leave out 11% of the season catch: strata that caught it but aged
+#>   none of it.
+#> ✖ Left out: panfish: weekend (213).
+#> ℹ estimate sums to the season catch of the strata with measured fish, and
+#>   percent describes those strata only. Age fish there, or group so those strata
+#>   are estimated apart. See `?est_length_distribution`.
+#>   species age  estimate       se   ci_lower  ci_upper percent
+#> 1    bass   2 215.67766 54.18998 109.467242 321.88807    46.2
+#> 2    bass   3 251.09871 79.35132  95.572987 406.62443    53.8
+#> 3 panfish   0  28.96981 29.01660 -27.901678  85.84130    25.0
+#> 4 panfish   1  57.93962 39.38016 -19.244066 135.12331    50.0
+#> 5 panfish   2  28.96981 29.62417 -29.092498  87.03212    25.0
+#> 6 walleye   3 339.43375 51.94119 237.630878 441.23662    29.3
+#> 7 walleye   4 386.64381 65.60570 258.058995 515.22862    33.3
+#> 8 walleye   5 339.43375 51.94119 237.630878 441.23662    29.3
+#> 9 walleye   6  94.42013 46.36026   3.555692 185.28456     8.1
+#>   cumulative_percent n
+#> 1               46.2 3
+#> 2              100.0 3
+#> 3               25.0 2
+#> 4               75.0 2
+#> 5              100.0 2
+#> 6               29.3 3
+#> 7               62.6 3
+#> 8               91.9 3
+#> 9              100.0 3
 ```

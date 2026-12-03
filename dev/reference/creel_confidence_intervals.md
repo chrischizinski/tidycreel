@@ -152,11 +152,12 @@ standard errors those rows already carry. The two distributions joined
 them when their totals became two-phase: a bin total is no longer a
 quantity
 [`svytotal()`](https://rdrr.io/pkg/survey/man/surveysummary.html)
-returns directly but a delta-method function of the measured bins and
-the reported total, so its standard error is likewise propagated rather
-than design-based. (The interval width is unchanged by that switch —
-`survey`'s [`confint()`](https://rdrr.io/r/stats/confint.html) method
-for a `svystat` defaults to `df = Inf`, which is the normal quantile.)
+returns directly but a delta-method function of the measured bins, each
+stratum's catch and its effort (#696), so its standard error is likewise
+propagated rather than design-based. (The interval width is unchanged by
+that switch — `survey`'s
+[`confint()`](https://rdrr.io/r/stats/confint.html) method for a
+`svystat` defaults to `df = Inf`, which is the normal quantile.)
 
 In every case there is no local sample size to key a t-quantile to:
 

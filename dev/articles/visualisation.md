@@ -183,7 +183,7 @@ data("example_lengths")
 data("example_catch")
 
 # Species catch is required to group a distribution BY species: the totals are
-# scaled onto the reported catch, and only this table records catch per species
+# scaled onto each stratum's catch, and only this table records catch per species
 # (the interview-level column is the all-species total).
 design <- add_catch(
   design,
@@ -208,20 +208,28 @@ design <- add_lengths(
 )
 
 ld <- est_length_distribution(design, by = species, bin_width = 25)
-#> Warning: ! Length totals were rescaled onto the reported catch.
-#> ℹ Measured fish (weighted): 37; reported: 127 -- a factor of 3.43.
-#> ℹ estimate, se and the confidence bounds describe the REPORTED catch, estimated
-#>   from the measured subsample. Shares (percent) are unaffected.
+#> Warning: ! Length totals were scaled onto the season's estimated catch.
+#> ℹ Measured fish (interview-weighted): 37; season catch: 739.216 -- a factor of
+#>   20.
+#> ℹ estimate, se and the confidence bounds describe the season's catch, each
+#>   stratum's measured composition scaled onto that stratum's catch (GH #696).
+#> Warning: ! Length totals leave out 11% of the season catch: strata that caught it but
+#>   measured none of it.
+#> ✖ Left out: panfish: weekend (91).
+#> ℹ estimate sums to the season catch of the strata with measured fish, and
+#>   percent describes those strata only. Measure fish there, or group so those
+#>   strata are estimated apart. See `?est_length_distribution`.
 
 autoplot(ld, theme = "creel")
 ```
 
 ![](visualisation_files/figure-html/length-dist-1.png)
 
-Lengths come from a subsample of the fish, so the length-class totals
-are scaled onto the reported catch for each species. The call warns when
-it rescales and names the factor; the shares within a species do not
-depend on how many fish were measured.
+Lengths come from a subsample of the fish, so each stratum’s length
+composition is scaled onto that stratum’s estimated season catch of the
+species, and the strata summed. The call warns when it rescales and
+names the factor, and warns when a stratum caught a species but measured
+none of it, leaving that stratum’s fish out.
 
 ------------------------------------------------------------------------
 

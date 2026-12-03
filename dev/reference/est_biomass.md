@@ -13,11 +13,12 @@ their standard errors are supplied (see Details). Before GH \#311 the
 bin counts were treated as uncorrelated, which under-estimated the
 variance.
 
-Since GH \#310 the counts supplied by
+Since GH \#696 the counts supplied by
 [`est_length_distribution()`](https://chrischizinski.com/tidycreel/dev/reference/est_length_distribution.md)
-describe the **reported catch** rather than the measured subsample, so
-`biomass_estimate` is a catch biomass. It previously described only the
-fish that were measured.
+describe the **season's catch**, each stratum's measured composition
+scaled onto that stratum's catch, so `biomass_estimate` is a season
+catch biomass. Before GH \#310 it described only the fish that were
+measured; between \#310 and \#696, the interviewed catch.
 
 ## Usage
 
@@ -97,7 +98,8 @@ matrix, carried from the single
 estimated them. Earlier versions used \\\sum_h w_h^2
 \widehat{\text{SE}}\_h^2\\ — the same expression with every off-diagonal
 set to zero — which under-estimated the variance, since the bins
-partition the same fish and are rescaled onto one reported total.
+partition the same fish and share each stratum's catch and effort (GH
+\#696).
 
 If \\\Sigma\\ is unavailable — the object was produced by an older
 version, or was subsetted in a way that dropped the attribute carrying
@@ -185,6 +187,8 @@ data(example_catch)
 
 
 design <- creel_design(example_calendar, date = date, strata = day_type)
+# Counts give each stratum's effort, which scales its fish onto the season.
+design <- add_counts(design, example_counts)
 design <- add_interviews(design, example_interviews,
   catch = catch_total, effort = hours_fished, harvest = catch_kept,
   trip_status = trip_status
@@ -215,13 +219,35 @@ design <- add_lengths(design, example_lengths,
 )
 
 ld <- est_length_distribution(design, by = species, bin_width = 25)
-#> Warning: ! Length totals were rescaled onto the reported catch.
-#> ℹ Measured fish (weighted): 37; reported: 127 -- a factor of 3.43.
-#> ℹ estimate, se and the confidence bounds describe the REPORTED catch, estimated
-#>   from the measured subsample. Shares (percent) are unaffected.
+#> Warning: Rate and effort may be in different units.
+#> ✖ `n_anglers` was not supplied, so the rate is per party-hour while
+#>   count-derived effort is per angler.
+#> ℹ The product is correct only if every party is one angler. Pass
+#>   `add_interviews(n_anglers = <col>)` to normalise.
+#> Warning: Instantaneous counts were expanded without a period length.
+#> ℹ No `period_length_col` was supplied to `add_counts()`, so the estimate is the
+#>   count column summed over days.
+#> ! If that column holds an instantaneous angler count, the result is the anglers
+#>   present at the counted moments, not angler-hours: a count becomes effort only
+#>   when multiplied by its period length. The package cannot tell which unit the
+#>   column is in.
+#> ℹ Supply the period each count was randomised within: `add_counts(design,
+#>   counts, period_length_col = <col>)`.
+#> ℹ Repeats on this design are recorded, not printed: see `get_warnings()`.
+#> Warning: ! Length totals were scaled onto the season's estimated catch.
+#> ℹ Measured fish (interview-weighted): 37; season catch: 1742.59 -- a factor of
+#>   47.1.
+#> ℹ estimate, se and the confidence bounds describe the season's catch, each
+#>   stratum's measured composition scaled onto that stratum's catch (GH #696).
+#> Warning: ! Length totals leave out 11% of the season catch: strata that caught it but
+#>   measured none of it.
+#> ✖ Left out: panfish: weekend (213).
+#> ℹ estimate sums to the season catch of the strata with measured fish, and
+#>   percent describes those strata only. Measure fish there, or group so those
+#>   strata are estimated apart. See `?est_length_distribution`.
 est_biomass(ld, a = 0.0088, b = 3.1)
 #>   species biomass_estimate biomass_se biomass_ci_lower biomass_ci_upper
-#> 1    bass         16277929  5556988.1          5386433         27169426
-#> 2 panfish          2889213   958800.1          1010000          4768427
-#> 3 walleye         88727045 24041542.3         41606488        135847603
+#> 1    bass        212661271   54798186        105258801        320063741
+#> 2 panfish         13949994    9617129         -4899233         32799221
+#> 3 walleye       1335600106  213360082        917422029       1753778183
 ```

@@ -145,6 +145,12 @@ print on every call.
   of proportion to their effort, so the group's rate departs from the
   effort-weighted one.
 
+- `creel_warning_composition_unmeasured_strata`:
+
+  Tier 1. A length or age distribution left out strata that caught the
+  fish but measured none of them, so it sums to less than the season
+  catch.
+
 - `creel_warning_zero_catch_excluded`:
 
   Tier 1. Trips that caught none of a species were left out, so the rate
@@ -179,7 +185,8 @@ print on every call.
 
 - `creel_warning_two_phase_rescale`:
 
-  Tier 1. Two-phase totals were rescaled onto the reported catch.
+  Tier 1. A length or age distribution was scaled from the measured fish
+  onto the season's estimated catch.
 
 - `creel_warning_asymmetric_coverage`:
 

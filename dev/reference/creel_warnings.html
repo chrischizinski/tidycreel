@@ -235,6 +235,11 @@ days are weighted up (see <code><a href="check_interview_weighting.html">check_i
 strata whose rates differ, interviewed out of proportion to their
 effort, so the group's rate departs from the effort-weighted one.</p></dd>
 
+<dt><code>creel_warning_composition_unmeasured_strata</code></dt>
+<dd><p>Tier 1. A length or age
+distribution left out strata that caught the fish but measured none of
+them, so it sums to less than the season catch.</p></dd>
+
 <dt><code>creel_warning_zero_catch_excluded</code></dt>
 <dd><p>Tier 1. Trips that caught
 none of a species were left out, so the rate is among trips that caught
@@ -264,8 +269,9 @@ incomplete trips were shorter than <code>truncate_at</code> and left out of a
 mean-of-ratios rate (below 10 percent this is a message).</p></dd>
 
 <dt><code>creel_warning_two_phase_rescale</code></dt>
-<dd><p>Tier 1. Two-phase totals were
-rescaled onto the reported catch.</p></dd>
+<dd><p>Tier 1. A length or age
+distribution was scaled from the measured fish onto the season's
+estimated catch.</p></dd>
 
 <dt><code>creel_warning_asymmetric_coverage</code></dt>
 <dd><p>Tier 1. Count frames in a
