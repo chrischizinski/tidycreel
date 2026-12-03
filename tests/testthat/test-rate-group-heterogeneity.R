@@ -82,11 +82,66 @@ test_that("both conditions are needed to warn (GH #697)", {
   spec <- resolve_rate_groups(d, het_groups) # nolint: object_usage_linter
   d <- attach_rate_groups(d, spec) # nolint: object_usage_linter
   screen <- function(...) {
-    warn_rate_group_heterogeneity(d, "catch", "taylor", 0.95, "sampled_days", ...) # nolint: object_usage_linter
+    warn_rate_group_heterogeneity(d, "catch", "sampled_days", ...) # nolint: object_usage_linter
   }
   expect_warning(screen(), class = "creel_warning_rate_group_heterogeneous")
   # Rates that differ, but a shift within tolerance: no warning.
   expect_no_warning(screen(rel_tol = 10))
   # A shift, but rates not found to differ at this alpha: no warning.
   expect_no_warning(screen(alpha = 1e-300))
+})
+
+test_that("a stratum that caught nothing still enters the test (GH #697)", {
+  # Its days-as-clusters variance about its own rate of 0 is 0; about the
+  # common rate it is not, so the stratum is tested rather than dropped.
+  withr::local_seed(6974)
+  d <- het_design(n_we = 2L, n_wd = 10L, rate_we = 2.0, rate_wd = 0)
+  expect_length(het_warnings(d), 1L)
+})
+
+test_that("the screen leaves the random number stream alone (GH #697)", {
+  # Effort is a point estimate here; drawing bootstrap replicates for it would
+  # change the total's own bootstrap SE under a fixed seed.
+  withr::local_seed(6971)
+  d <- het_design(n_we = 2L, n_wd = 10L, rate_we = 2.0, rate_wd = 0.5)
+  d <- attach_rate_groups(d, resolve_rate_groups(d, het_groups)) # nolint: object_usage_linter
+  set.seed(1)
+  before <- .Random.seed
+  suppressWarnings(warn_rate_group_heterogeneity(d, "catch", "sampled_days")) # nolint: object_usage_linter
+  expect_identical(.Random.seed, before)
+})
+
+test_that("release is screened on the catch table's released fish (GH #697)", {
+  # The interviews record no release (catch = harvest); the catch table
+  # records released fish at rates that differ by day type. The release
+  # total reads the catch table, so the screen must too.
+  withr::local_seed(6975)
+  d <- het_design(n_we = 2L, n_wd = 10L, rate_we = 2.0, rate_wd = 0.5)
+  iv <- d$interviews
+  iv$interview_id <- seq_len(nrow(iv))
+  rate <- ifelse(iv$day_type == "weekend", 2.0, 0.5)
+  rel <- stats::rpois(nrow(iv), rate * iv$hours_fished)
+  catch_tbl <- data.frame(
+    interview_id = iv$interview_id, species = "walleye",
+    count = rel, catch_type = "released"
+  )
+  iv$harvest <- iv$catch_total
+  iv <- iv[, c("date", "interview_id", "hours_fished", "catch_total", "harvest", "trip_status")]
+  d2 <- creel_design(d$calendar, date = date, strata = c(month, day_type)) # nolint: object_usage_linter
+  d2 <- suppressWarnings(suppressMessages(add_counts(d2, d$counts))) # nolint: object_usage_linter
+  d2 <- suppressWarnings(suppressMessages(add_interviews( # nolint: object_usage_linter
+    d2, iv,
+    catch = catch_total, harvest = harvest, effort = hours_fished, trip_status = trip_status
+  )))
+  d2 <- suppressWarnings(suppressMessages(add_catch( # nolint: object_usage_linter
+    d2, catch_tbl,
+    catch_uid = interview_id, interview_uid = interview_id,
+    species = species, count = count, catch_type = catch_type
+  )))
+  d2 <- attach_rate_groups(d2, resolve_rate_groups(d2, het_groups)) # nolint: object_usage_linter
+  expect_warning(
+    warn_rate_group_heterogeneity(d2, "release", "sampled_days"), # nolint: object_usage_linter
+    "estimate_total_release",
+    class = "creel_warning_rate_group_heterogeneous"
+  )
 })
