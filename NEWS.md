@@ -820,8 +820,11 @@
   the estimate later reported: on a simulated season with a design effect of
   4, a plan for a CV of 0.10 delivered 0.24. The default `deff = 1` keeps
   existing plans unchanged. New `creel_deff_cpue()` measures `deff`, with
-  `cv_catch`, `cv_effort` and `rho`, from a pilot or earlier season's design.
-  `creel_power()`'s `cv_historical` is documented as the per-interview CV.
+  `cv_catch`, `cv_effort` and `rho`, from a pilot or earlier season's design,
+  one row per stratum: a rate pooled across strata also carries the counts'
+  effort variance, which more interviews do not reduce. `creel_power()`'s
+  `cv_historical` is documented as the CV of the ratio's per-interview
+  residual.
 
 * `check_interview_coverage()` accepts `periods` and `fishing_hours` that vary
   by date, such as the output of `daylight_shifts()` (#712). They were
