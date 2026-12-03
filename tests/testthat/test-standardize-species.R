@@ -267,7 +267,7 @@ test_that("SPSZ-31b: custom_codes multi-entry resolves regardless of order", {
 
 test_that("SPSZ-31: freshwater drum resolves to FRD via AFS table", {
   df <- data.frame(
-    species = c("Freshwater Drum", "drum", "sheepshead"),
+    species = c("Freshwater Drum", "grunter", "FRD"),
     stringsAsFactors = FALSE
   )
   res <- standardize_species(df)
@@ -365,4 +365,43 @@ test_that("SPSZ-47: chinook has one code, and the bird is gone", {
   # A project that used them maps them itself.
   res <- standardize_species(data.frame(species = "CHN"), custom_codes = c(CHN = "CHN"))
   expect_equal(res$species_code, "CHN")
+})
+
+# Aliases that name other species, and group codes (#736) --------------------
+
+test_that("SPSZ-48: aliases that also name another species come back NA (#736)", {
+  # Each of these was mapped to one table species, but names another one too:
+  # rockfish (Sebastes), sheepshead (marine), tullibee (cisco), silver perch
+  # (a marine drum); and bare drum, whitefish, spotted, bass name several.
+  # Mapping them moved one species' catch into another's total, unwarned.
+  amb <- c("rockfish", "sheepshead", "tullibee", "silver perch",
+           "drum", "whitefish", "spotted", "bass", "BAS")
+  expect_warning(
+    res <- standardize_species(data.frame(species = amb)),
+    class = "creel_warning_species_unmatched"
+  )
+  expect_true(all(is.na(res$species_code)))
+  # The species they were mapped to still match by name.
+  res <- standardize_species(data.frame(species = c(
+    "striped bass", "striper", "freshwater drum", "lake whitefish",
+    "white perch", "spotted bass", "kentucky bass"
+  )))
+  expect_equal(res$species_code, c("STB", "STB", "FRD", "LAT", "WPR", "SPB", "SPB"))
+  # A project that means the freshwater species maps the name itself.
+  res <- standardize_species(data.frame(species = "Sheepshead"), custom_codes = c(sheepshead = "FRD"))
+  expect_equal(res$species_code, "FRD")
+})
+
+test_that("SPSZ-49: the two buffalo species are not pooled into the group code (#736)", {
+  res <- standardize_species(data.frame(species = c(
+    "Bigmouth Buffalo", "smallmouth buffalo", "buffalo", "BIB", "SAB", "BUF"
+  )))
+  expect_equal(res$species_code, c("BIB", "SAB", "BUF", "BIB", "SAB", "BUF"))
+})
+
+test_that("SPSZ-50: pacific salmon is a group code; each species keeps its own (#736)", {
+  res <- standardize_species(data.frame(species = c(
+    "pacific salmon", "chinook salmon", "coho salmon", "sockeye salmon"
+  )))
+  expect_equal(res$species_code, c("PAC", "CHS", "COH", "SOC"))
 })
