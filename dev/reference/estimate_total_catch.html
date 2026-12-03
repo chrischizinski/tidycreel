@@ -269,7 +269,14 @@ Standard count designs only: bus-route, ice, aerial, camera and sectioned
 designs stop, as does <code>missing_rate = "exclude"</code>. With
 <code>by = species</code>, each species gets its own rate per group, zero-filled
 over every trip in the group (a species no one in the group caught has a
-rate of 0), and the <code>rate_groups</code> rates carry a species column.</p></dd>
+rate of 0), and the <code>rate_groups</code> rates carry a species column.
+A group's rate pools its strata's interviews with equal weights, which
+assumes the strata share one rate: when they do not, the rate leans toward
+the strata interviewed most heavily, not those fished most. A warning
+(class <code>creel_warning_rate_group_heterogeneous</code>) says so when the
+strata's rates differ (a Wald test, p &lt; 0.05) and the group's rate is
+more than 10 percent from the effort-weighted one, \(\sum_h E_h R_h /
+  \sum_h E_h\) (GH #697). Split such a group.</p></dd>
 
 </dl></div>
     <div class="section level2">

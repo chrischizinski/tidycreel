@@ -1097,6 +1097,18 @@
   the assumption in a new section, “Rates within a day”. Estimates are
   unchanged.
 
+- Totals with `rate_groups` warn when a group’s strata do not share one
+  rate
+  ([\#697](https://github.com/chrischizinski/tidycreel/issues/697)). A
+  group pools its strata’s interviews with equal weights, so when their
+  rates differ and they were interviewed out of proportion to how much
+  they were fished, the group’s rate leans toward the heavily
+  interviewed strata: -59 percent on a simulated season. The warning
+  (`creel_warning_rate_group_heterogeneous`) fires when a Wald test
+  finds the strata’s rates differ and the group’s rate is more than 10
+  percent from the effort-weighted one, both on the all-species ratio of
+  means whatever estimator the total uses. Estimates are unchanged.
+
 - [`check_interview_coverage()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_coverage.md)
   accepts `periods` and `fishing_hours` that vary by date, such as the
   output of

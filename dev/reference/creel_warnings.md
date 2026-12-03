@@ -139,6 +139,12 @@ print on every call.
   catch rate changes when busy days are weighted up (see
   [`check_interview_weighting()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_weighting.md)).
 
+- `creel_warning_rate_group_heterogeneous`:
+
+  Tier 1. A rate group pools strata whose rates differ, interviewed out
+  of proportion to their effort, so the group's rate departs from the
+  effort-weighted one.
+
 - `creel_warning_zero_catch_excluded`:
 
   Tier 1. Trips that caught none of a species were left out, so the rate
