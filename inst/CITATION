@@ -1,3 +1,17 @@
+# The year belongs to the release being cited (GH #380): CRAN's publication
+# date, else the build date, else a DESCRIPTION Date, else the install date
+# (`R CMD INSTALL` from a source tree records `Built` but no `Packaged`). Only
+# an unbuilt source tree (load_all()) falls back to the current year.
+year_source <- meta$`Date/Publication`
+if (is.null(year_source)) year_source <- meta$Packaged
+if (is.null(year_source)) year_source <- meta$Date
+if (is.null(year_source) && !is.null(meta$Built)) {
+  # "R 4.6.1; <platform>; 2026-10-04 16:00:17 UTC; unix"
+  built_date <- regmatches(meta$Built, regexpr("[0-9]{4}-[0-9]{2}-[0-9]{2}", meta$Built))
+  if (length(built_date) == 1L) year_source <- built_date
+}
+if (is.null(year_source)) year_source <- format(Sys.Date(), "%Y")
+
 bibentry(
   bibtype = "Manual",
   title   = "tidycreel: Tidy Interface for Creel Survey Design and Analysis",
@@ -7,7 +21,7 @@ bibentry(
     role    = c("aut", "cre"),
     comment = c(ORCID = "0000-0001-9294-2588")
   ),
-  year  = format(Sys.Date(), "%Y"),
+  year  = substr(year_source, 1, 4),
   note  = paste0("R package version ", meta$Version),
   url   = "https://github.com/chrischizinski/tidycreel"
 )
