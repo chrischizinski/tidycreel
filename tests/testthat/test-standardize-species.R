@@ -399,9 +399,16 @@ test_that("SPSZ-49: the two buffalo species are not pooled into the group code (
   expect_equal(res$species_code, c("BIB", "SAB", "BUF", "BIB", "SAB", "BUF"))
 })
 
-test_that("SPSZ-50: pacific salmon is a group code; each species keeps its own (#736)", {
+test_that("SPSZ-50: pacific salmon is a group code; the genus is not (#736)", {
   res <- standardize_species(data.frame(species = c(
-    "pacific salmon", "chinook salmon", "coho salmon", "sockeye salmon"
+    "pacific salmon", "PAC", "chinook salmon", "coho salmon", "sockeye salmon"
   )))
-  expect_equal(res$species_code, c("PAC", "CHS", "COH", "SOC"))
+  expect_equal(res$species_code, c("PAC", "PAC", "CHS", "COH", "SOC"))
+  # "oncorhynchus" was an alias of PAC; the genus also holds rainbow and
+  # cutthroat trout, so it filed trout catch under Pacific salmon.
+  expect_warning(
+    res <- standardize_species(data.frame(species = c("Oncorhynchus", "pink salmon"))),
+    class = "creel_warning_species_unmatched"
+  )
+  expect_true(all(is.na(res$species_code)))
 })

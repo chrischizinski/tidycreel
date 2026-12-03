@@ -113,7 +113,7 @@
     "silver salmon;coho",
     "red salmon;kokanee",
     "atlantic",
-    "pacific salmon;oncorhynchus",
+    "pacific salmon",
     "white perch",
     "sauger;sand pike",
     "flathead;shovelhead;mudcat",
@@ -196,7 +196,7 @@
 #' assign them a pooled code with `custom_codes` (e.g.
 #' \code{c("Sunfish" = "SUN-POOL")}).  Likewise \code{"blue channel"} is
 #' not matched, since it may mean a blue or a channel catfish, nor are
-#' names shared by species outside the table: \code{"specks"} and
+#' names shared by species outside the table: \code{"specks"} or
 #' \code{"speckled trout"} (black crappie, brook trout, spotted seatrout),
 #' \code{"pike-perch"} (usually zander, not walleye), \code{"rockfish"}
 #' (striped bass in Chesapeake Bay, but also the Pacific \emph{Sebastes}),
@@ -208,9 +208,12 @@
 #'
 #' \code{"buffalo"} (\code{"BUF"}) and \code{"pacific salmon"}
 #' (\code{"PAC"}) are codes for a group, for records not taken to species.
-#' They match only those names: bigmouth buffalo (\code{"BIB"}) and
-#' smallmouth buffalo (\code{"SAB"}) have their own rows, as does each
-#' Pacific salmon species, so a record taken to species is never pooled.
+#' They match only those names, and the genus \code{"oncorhynchus"}, which
+#' also holds rainbow and cutthroat trout, is not matched. Bigmouth buffalo
+#' (\code{"BIB"}) and smallmouth buffalo (\code{"SAB"}) have their own rows,
+#' as do chinook, coho and sockeye salmon, so a record taken to one of those
+#' species is never pooled. Pink and chum salmon are not in the table; map
+#' them with `custom_codes`.
 #'
 #' **Hybrids are not their parents**
 #'

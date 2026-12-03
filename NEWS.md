@@ -31,7 +31,9 @@
     `"drum"`, `"whitefish"` and `"spotted"`. They return `NA` and warn; map
     them with `custom_codes` where they mean the freshwater species.
   * The `BAS` row, a bare `"bass"`, is removed: it is a group label, like
-    `"pike"` and `"salmon"`, and now returns `NA` and warns.
+    `"pike"` and `"salmon"`, and now returns `NA` and warns. So does the
+    genus `"oncorhynchus"`, which was an alias of `PAC` (Pacific salmon) but
+    also holds rainbow and cutthroat trout.
   * Bigmouth and smallmouth buffalo have their own codes, `BIB` and `SAB`.
     They were aliases of the group code `BUF`, which stays for records not
     taken to species, as `PAC` does for Pacific salmon.
