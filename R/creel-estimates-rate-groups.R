@@ -467,6 +467,8 @@ estimate_total_rate_groups <- function(
     type = if (identical(metric, "harvest")) "harvest" else "cpue"
   )
   rates <- rate_group_rates(design, metric, variance_method, conf_level, species_col)
+  # A group's rate assumes its strata share one rate (GH #697).
+  warn_rate_group_heterogeneity(design, metric, target)
 
   # Effort per (row, group): the E_rg the rate terms need. The same for every
   # species.
@@ -769,4 +771,128 @@ rate_group_row_df <- function(
       variance[[i]], var_rate, df_rate, e_df$se[rows_e]^2, e_ci_df[rows_e]
     )
   }, numeric(1))
+}
+
+
+#' Warn when a rate group's strata do not share one rate
+#'
+#' Internal (GH #697). A rate group pools its strata's interviews with equal
+#' weights. That is the user's declaration that the strata share one rate, and
+#' when it holds the pooled rate is unbiased. When it does not, and the strata
+#' were interviewed out of proportion to how much they were fished, the pooled
+#' rate leans toward the heavily interviewed strata (-59 percent on the #697
+#' fixture). This warns when both are visible in the data:
+#'
+#' - the rates of the group's strata differ: a Wald test of equal rates over
+#'   the strata with interviews on at least two days, each stratum's
+#'   ratio-of-means rate with its variance from days as clusters, evaluated at
+#'   the common rate (so a stratum that caught nothing still has a variance),
+#'   strata independent; p < 0.05;
+#' - and the group's interview-weighted rate differs from the effort-weighted
+#'   one, sum_h E_h R_h / sum_h E_h over every stratum with a rate and an
+#'   effort, by more than 10 percent.
+#'
+#' A screen on the all-species ratio of means, whatever estimator the total
+#' uses; it changes no estimate. Effort is a Taylor point estimate, so the
+#' screen draws no bootstrap replicates and leaves the RNG alone.
+#' @keywords internal
+#' @noRd
+warn_rate_group_heterogeneity <- function(design, metric, target, alpha = 0.05, rel_tol = 0.10) {
+  strata_cols <- design$strata_cols %||% character(0)
+  if (length(strata_cols) == 0L) {
+    return(invisible(NULL))
+  }
+  # The interviews and counts the total's rate uses: release is read from the
+  # catch table's released records, as estimate_total_release() reads it.
+  if (identical(metric, "release")) {
+    iv <- tryCatch(estimate_release_build_data(design, species = NULL), error = function(e) NULL) # nolint: object_usage_linter
+    y <- iv$.release_count
+  } else {
+    iv <- design$interviews
+    y <- iv[[if (identical(metric, "harvest")) design$harvest_col else design$catch_col]]
+  }
+  x <- iv[[design$angler_effort_col]]
+  day_col <- if (is.null(iv)) NULL else interview_psu_col(design, iv) # nolint: object_usage_linter
+  if (is.null(y) || is.null(x) || is.null(day_col) || !".rate_group" %in% names(iv)) {
+    return(invisible(NULL))
+  }
+  ok <- !is.na(y) & !is.na(x) & x > 0
+  iv <- iv[ok, , drop = FALSE]
+  y <- y[ok]
+  x <- x[ok]
+  grp <- as.character(iv$.rate_group)
+  h <- group_key(iv, strata_cols) # nolint: object_usage_linter
+  day <- as.character(iv[[day_col]])
+
+  effort <- tryCatch(
+    as.data.frame(quietly_effort(estimate_effort_grouped( # nolint: object_usage_linter
+      design, c(strata_cols, ".rate_group"), "taylor", 0.95,
+      target = target
+    ))$estimates),
+    error = function(e) NULL
+  )
+  if (is.null(effort)) {
+    return(invisible(NULL))
+  }
+  e_key <- paste(as.character(effort$.rate_group), group_key(effort, strata_cols), sep = "\u001e") # nolint: object_usage_linter
+
+  flagged <- character(0)
+  shifts <- numeric(0)
+  for (g in unique(grp)) {
+    in_g <- grp == g
+    hs <- unique(h[in_g])
+    if (length(hs) < 2L) next
+    per <- lapply(hs, function(s) {
+      i <- in_g & h == s
+      list(
+        cs = tapply(y[i], day[i], sum), es = tapply(x[i], day[i], sum),
+        effort = effort$estimate[match(paste(g, s, sep = "\u001e"), e_key)]
+      )
+    })
+    rate <- vapply(per, function(p) sum(p$cs) / sum(p$es), numeric(1))
+    e_h <- vapply(per, function(p) p$effort, numeric(1))
+    y_h <- vapply(per, function(p) sum(p$cs), numeric(1))
+    x_h <- vapply(per, function(p) sum(p$es), numeric(1))
+    n_d <- vapply(per, function(p) length(p$cs), integer(1))
+
+    # The shift: every stratum with a rate and an effort, as the group's rate
+    # pools them all.
+    has_e <- is.finite(e_h)
+    if (sum(has_e) < 2L || sum(e_h[has_e]) <= 0) next
+    r_int <- sum(y_h[has_e]) / sum(x_h[has_e])
+    r_eff <- sum(e_h[has_e] * rate[has_e]) / sum(e_h[has_e])
+    shift <- (r_int - r_eff) / r_eff
+
+    # The test: strata with at least two days, variances at the common rate.
+    t_ok <- has_e & n_d >= 2L
+    if (sum(t_ok) < 2L) next
+    r0 <- sum(y_h[t_ok]) / sum(x_h[t_ok])
+    v0 <- vapply(which(t_ok), function(k) {
+      z <- per[[k]]$cs - r0 * per[[k]]$es
+      n_d[k] / (n_d[k] - 1) * sum(z^2) / x_h[k]^2
+    }, numeric(1))
+    if (any(!is.finite(v0) | v0 <= 0)) next
+    wald <- sum((rate[t_ok] - r0)^2 / v0)
+    p <- stats::pchisq(wald, df = sum(t_ok) - 1L, lower.tail = FALSE)
+    if (is.finite(p) && p < alpha && is.finite(shift) && abs(shift) > rel_tol) {
+      flagged <- c(flagged, g)
+      shifts <- c(shifts, shift)
+    }
+  }
+  if (length(flagged) > 0L) {
+    detail <- paste0(flagged, " (", sprintf("%+.0f", 100 * shifts), "%)") # nolint: object_usage_linter
+    help_topic <- paste0("?estimate_total_", metric) # nolint: object_usage_linter
+    creel_warn(
+      c(
+        "!" = "Rate group{?s} {.val {flagged}} pool{?s/} strata whose rates differ.",
+        "x" = "Each group's rate weights its strata by interviews, not effort. \\
+               On the all-species ratio of means it differs from the \\
+               effort-weighted rate by: {detail}.",
+        "i" = "A rate group assumes its strata share one rate. Split the group, \\
+               or estimate without {.arg rate_groups}. See {.code {help_topic}}."
+      ),
+      class = c("creel_warning_rate_group_heterogeneous", "creel_warning")
+    )
+  }
+  invisible(NULL)
 }
