@@ -13,10 +13,12 @@
 #' The estimator returns one row per occupied length bin, with weighted totals,
 #' standard errors, confidence intervals, and within-group percentages.
 #'
-#' Lengths are measured on a **subsample** of the catch, so the bin totals are
-#' scaled onto the design-estimated reported catch rather than reporting the
-#' subsample itself. See the section below; the call warns whenever it rescales,
-#' and aborts when the design carries no total to scale to.
+#' Lengths are measured on a **subsample** of the catch, so each stratum's
+#' measured composition is scaled onto that stratum's estimated season catch,
+#' and the strata summed. The result describes the season's catch, and needs
+#' counts attached with [add_counts()]. See the section below; the call warns
+#' whenever it rescales, and aborts when the design carries no total to scale
+#' to.
 #'
 #' @param design A `creel_design` object with interviews and lengths attached.
 #' @param type Character string indicating which fish to include. One of
@@ -57,6 +59,8 @@
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status
@@ -82,35 +86,58 @@
 #'
 #' est_length_distribution(design, by = species, bin_width = 25)
 #'
-#' @section Two-phase estimation onto the reported catch:
+#' @section Scaling onto the season's catch:
 #' Lengths are a second-phase sample: interviews report how many fish were
 #' caught, and some subset of those fish get measured. Expanding the measured
 #' fish through the interview design alone estimates *the total number of fish
-#' that happened to be measured*, which is not the catch — on this package's
-#' example data it returns 14 against a reported harvest of 77. Because
+#' that happened to be measured*, which is not the catch -- on this package's
+#' example data it returned 14 against a reported harvest of 77. Because
 #' [est_biomass()] multiplies these counts by weight-at-length and calls the
 #' result total biomass, the error propagated to a headline number (GH #310).
 #'
-#' The estimator is therefore two-phase (double sampling, Cochran 1977 §12.9 —
-#' the same structure used for the camera calibration ratio). For bin \eqn{h}:
-#' \deqn{\hat{p}_h = \hat{N}_h^{\text{meas}} / \sum_j \hat{N}_j^{\text{meas}},
-#'   \qquad \hat{N}_h = \hat{p}_h \hat{T}}
-#' where \eqn{\hat{T}} is the design-estimated reported total for the group.
-#' Both parts come from a single `svytotal()` call, so the covariance between a
-#' bin and the reported total is estimated rather than assumed away, and the
-#' standard error is the delta method over that joint covariance.
+#' Scaling the pooled interviews onto the interviewed catch fixed the level
+#' but not the weighting: every interview counted alike, so a stratum
+#' interviewed out of proportion to how much it was fished pulled the
+#' distribution toward its own fish (GH #696). The estimator therefore works
+#' stratum by stratum. For stratum \eqn{h} and bin \eqn{j}:
+#' \deqn{\hat{N}_j = \sum_h \hat{T}_h \, \hat{p}_{hj}, \qquad
+#'   \hat{T}_h = \hat{E}_h \, \hat{Y}_h / \hat{X}_h, \qquad
+#'   \hat{p}_{hj} = \hat{M}_{hj} / \sum_k \hat{M}_{hk}}
+#' where \eqn{\hat{E}_h} is the stratum's estimated effort from
+#' [estimate_effort()], \eqn{\hat{Y}_h / \hat{X}_h} its ratio-of-means rate of
+#' the group's catch over complete trips, and \eqn{\hat{M}_{hj}} its measured
+#' fish in bin \eqn{j} (double sampling, Cochran 1977 sec. 12.9). The bins sum
+#' to \eqn{\sum_h \hat{T}_h}, the figure [estimate_total_catch()] (or harvest,
+#' or release) reports with `estimator = "ratio-of-means"` and
+#' `use_trips = "complete"`.
 #'
-#' What this changes: `estimate`, `se` and the confidence bounds now describe
-#' the reported catch. `percent` and `cumulative_percent` are unchanged — a
-#' share is invariant to the subsample size, which is why the *shape* of the
-#' distribution was always correct and only its *level* was not.
+#' The measured counts, catch and effort come from one `svytotal()` over the
+#' interviews, so their covariance is estimated rather than assumed; the
+#' effort comes from the counts, a separate sample, and adds its own
+#' variance. The standard errors are the delta method over both.
 #'
-#' Where \eqn{\hat{T}} comes from depends on the grouping. A species group can
-#' only be scaled by that species' own total, which lives in the table attached
-#' by [add_catch()]; grouping by species without it is refused rather than
-#' scaled by the all-species total. Any other grouping uses the interview-level
-#' column (`catch` or `harvest` from [add_interviews()]), with release implied
-#' as caught - harvested so that harvest and release sum back to catch.
+#' A stratum that caught the group but measured none of it has no
+#' composition to place its fish by. Its catch is left out, not borrowed from
+#' other strata, and a warning names the strata and the share of the season's
+#' catch left out; `attr(x, "unmeasured_total")` gives it per group. The
+#' distribution then sums to the catch of the strata that measured fish, and
+#' `percent` describes those strata only. A design without counts, a
+#' stratum whose effort cannot be estimated, or a fished stratum with no
+#' complete-trip interviews is refused: its catch is unknown, not zero.
+#' Bus-route and ice designs are refused, since their totals are
+#' Horvitz-Thompson sums with no stratum effort to scale by. On a sectioned
+#' design each section's counts give its own effort, and the cells are
+#' section by stratum.
+#'
+#' The effort's variance uses the same `variance` method as the interviews.
+#'
+#' Where the group's catch comes from depends on the grouping. A species group
+#' can only be scaled by that species' own catch, which lives in the table
+#' attached by [add_catch()]; grouping by species without it is refused rather
+#' than scaled by the all-species catch. Any other grouping uses the
+#' interview-level column (`catch` or `harvest` from [add_interviews()]), with
+#' release implied as caught - harvested so that harvest and release sum back
+#' to catch where every stratum measured both.
 #'
 #' @family "Estimation"
 #' @export
@@ -249,6 +276,11 @@ est_length_distribution <- function(
   uid_col <- design$lengths_interview_uid_col
   measured_total <- 0
   reported_total <- 0
+  left_out <- numeric(0)
+  # Each stratum's effort, once: the scale every group's composition is put
+  # on (GH #696).
+  effort <- composition_effort(design, variance, "Length", rlang::caller_env()) # nolint: object_usage_linter
+  unmeasured_by_group <- numeric(0)
 
   if (length(by_vars) == 0L) {
     group_indices <- list(seq_len(nrow(records)))
@@ -344,23 +376,27 @@ est_length_distribution <- function(
         class = "creel_error_no_rescale_total"
       )
     }
-    interviews_aug$.group_total <- group_total
-
-    temp_design <- rebuild_interview_survey(design, interviews_aug) # nolint: object_usage_linter
-    svy_design <- get_variance_design(temp_design$interview_survey, variance) # nolint: object_usage_linter
-    bin_formula <- stats::reformulate(c(bin_lookup$bin_col, ".group_total"))
-    svy_result <- wrap_survey_call(survey::svytotal(bin_formula, svy_design)) # nolint: object_usage_linter
-
-    all_est <- as.numeric(stats::coef(svy_result))
-    v_all <- as.matrix(stats::vcov(svy_result))
-    n_bins <- length(bin_lookup$bin_col)
-    measured <- all_est[seq_len(n_bins)]
-    reported <- all_est[n_bins + 1L]
-
-    measured_total <- measured_total + sum(measured)
-    reported_total <- reported_total + reported
-
-    rescaled <- two_phase_rescale(measured, reported, v_all) # nolint: object_usage_linter
+    # Each stratum's composition is scaled onto that stratum's season catch
+    # and the strata summed (GH #696), not the pooled interviews onto the
+    # interviewed catch (GH #310), which weighted each stratum by how heavily
+    # it was interviewed.
+    rescaled <- season_rescale( # nolint: object_usage_linter
+      design, interviews_aug, bin_lookup$bin_col, group_total,
+      effort = effort, variance = variance, error_call = rlang::caller_env()
+    )
+    measured_total <- measured_total + rescaled$measured
+    reported_total <- reported_total + rescaled$reported
+    unmeasured_by_group[[
+      if (length(by_vars) > 0L) group_key(group_values[[i]], by_vars) else ".all" # nolint: object_usage_linter
+    ]] <- sum(rescaled$unmeasured)
+    if (length(rescaled$unmeasured) > 0L) {
+      prefix <- if (length(by_vars) > 0L) {
+        paste0(paste(vapply(by_vars, function(v) as.character(group_values[[i]][[v]][1]), ""), collapse = " / "), ": ")
+      } else {
+        ""
+      }
+      left_out <- c(left_out, stats::setNames(rescaled$unmeasured, paste0(prefix, names(rescaled$unmeasured))))
+    }
     estimates <- rescaled$estimate
     ses <- rescaled$se
     # Labelled by bin, not by position. Every consumer aligns its weight vector
@@ -433,6 +469,7 @@ est_length_distribution <- function(
   rownames(result) <- NULL
 
   warn_two_phase_rescale(measured_total, reported_total, "Length") # nolint: object_usage_linter
+  warn_unmeasured_strata(left_out, reported_total, "Length", type) # nolint: object_usage_linter
 
   class(result) <- c("creel_length_distribution", "data.frame")
   attr(result, "method") <- "length-distribution"
@@ -446,6 +483,10 @@ est_length_distribution <- function(
   # function aborts above when no reported total is available.
   attr(result, "measured_total") <- measured_total
   attr(result, "reported_total") <- reported_total
+  # Season catch of strata that caught the group but measured none of it,
+  # left out of `estimate` (GH #696): one value per group, keyed as
+  # `bin_vcov` is, 0 when none was.
+  attr(result, "unmeasured_total") <- unmeasured_by_group
   # The bins' full covariance, one matrix per reported group, keyed by the same
   # group key the consumers build. `svytotal()` estimates it and
   # `two_phase_rescale()` propagates it; before GH #311 it died here, and every
@@ -629,9 +670,11 @@ release_bin_midpoints_mm <- function(labels, unit = "mm", width = NULL,
 #' are supplied (see Details). Before GH #311 the bin counts were treated as
 #' uncorrelated, which under-estimated the variance.
 #'
-#' Since GH #310 the counts supplied by [est_length_distribution()] describe the
-#' **reported catch** rather than the measured subsample, so `biomass_estimate`
-#' is a catch biomass. It previously described only the fish that were measured.
+#' Since GH #696 the counts supplied by [est_length_distribution()] describe the
+#' **season's catch**, each stratum's measured composition scaled onto that
+#' stratum's catch, so `biomass_estimate` is a season catch biomass. Before
+#' GH #310 it described only the fish that were measured; between #310 and
+#' #696, the interviewed catch.
 #'
 #' @param ld A `creel_length_distribution` object from [est_length_distribution()].
 #' @param a Positive numeric allometric coefficient (the \eqn{a} in
@@ -665,7 +708,7 @@ release_bin_midpoints_mm <- function(labels, unit = "mm", width = NULL,
 #' `svytotal()` that estimated them. Earlier versions used
 #' \eqn{\sum_h w_h^2 \widehat{\text{SE}}_h^2} — the same expression with every
 #' off-diagonal set to zero — which under-estimated the variance, since the bins
-#' partition the same fish and are rescaled onto one reported total.
+#' partition the same fish and share each stratum's catch and effort (GH #696).
 #'
 #' If \eqn{\Sigma} is unavailable — the object was produced by an older version,
 #' or was subsetted in a way that dropped the attribute carrying it — the
@@ -732,6 +775,8 @@ release_bin_midpoints_mm <- function(labels, unit = "mm", width = NULL,
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status
@@ -1002,6 +1047,8 @@ validate_lw_uncertainty <- function(alpha_se, b_se, L0, error_call = rlang::call
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status
@@ -1170,7 +1217,7 @@ bin_vcov_for <- function(ld, rows, key) {
 #'
 #' Each consumer used \eqn{\sum_h w_h^2 \widehat{SE}_h^2} instead, which is
 #' that form with every off-diagonal set to zero. The bins are a partition of
-#' the same fish, rescaled onto a single reported total, so they are strongly
+#' the same fish, scaled onto each stratum's catch and effort, so they are strongly
 #' dependent and those terms are not a rounding detail: on the package's own
 #' example data `est_compliance()` reported a standard error **32% below** an
 #' independently computed `survey::svyratio()` reference (GH #311).
@@ -1247,7 +1294,7 @@ weighted_bin_var <- function(w, rows, sigma, what) {
 #'
 #' Earlier versions used \eqn{\sum_h w_h^2 \widehat{\text{SE}}_h^2} — the same
 #' expression with every off-diagonal set to zero. The bins partition the same
-#' fish and are rescaled onto one reported total, so they are strongly
+#' fish and share each stratum's catch and effort, so they are strongly
 #' dependent, and on the package's own example data that form reported a
 #' standard error **32% below** an independently computed
 #' `survey::svyratio()` reference. If \eqn{\Sigma} is unavailable the
@@ -1274,6 +1321,8 @@ weighted_bin_var <- function(w, rows, sigma, what) {
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status
@@ -1365,7 +1414,7 @@ est_compliance <- function(ld, min_length, conf_level = NULL) {
     # gradient in N_h is (I_h - P) / N. Taken against the bins' FULL
     # covariance: the independence form this replaces is the same expression
     # with every off-diagonal zeroed, and the bins are a partition of the same
-    # fish rescaled onto one reported total, so they are anything but
+    # fish sharing each stratum's catch and effort, so they are anything but
     # independent (GH #311).
     w <- as.numeric(legal) - p
     se_p <- sqrt(weighted_bin_var(w, rows, bin_vcov_for(ld, rows, key), "compliance_se")) /

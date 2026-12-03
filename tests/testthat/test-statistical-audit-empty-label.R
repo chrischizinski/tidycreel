@@ -130,7 +130,9 @@ length_design <- function(label) {
   cat <- example_catch
   lens$species[lens$species == sp] <- label
   cat$species[cat$species == sp] <- label
-  d <- creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+  # Counts: a length distribution is scaled onto each stratum's season catch
+  # (GH #696).
+  d <- add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
   d <- add_interviews(
     d, example_interviews,
     catch = catch_total, effort = hours_fished, harvest = catch_kept, # nolint: object_usage_linter

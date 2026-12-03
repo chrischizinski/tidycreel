@@ -16,7 +16,7 @@ rbu_design <- function(release_labels, ...) {
   rel <- lens$length_type == "release"
   lens$length[rel] <- rep_len(release_labels, sum(rel))
   suppressWarnings(suppressMessages({
-    d <- creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+    d <- add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
     d <- add_interviews(d, example_interviews,
       catch = catch_total, effort = hours_fished, harvest = catch_kept, # nolint: object_usage_linter
       trip_status = trip_status # nolint: object_usage_linter
@@ -109,7 +109,7 @@ test_that("add_lengths() validates the bin unit and width", {
   data(example_lengths, package = "tidycreel")
   harvest_only <- example_lengths[example_lengths$length_type == "harvest", ]
   d <- suppressWarnings(suppressMessages(add_interviews(
-    creel_design(example_calendar, date = date, strata = day_type), # nolint: object_usage_linter
+    add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)), # nolint: object_usage_linter
     example_interviews,
     catch = catch_total, effort = hours_fished, harvest = catch_kept, # nolint: object_usage_linter
     trip_status = trip_status # nolint: object_usage_linter

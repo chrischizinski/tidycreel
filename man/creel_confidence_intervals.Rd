@@ -132,7 +132,8 @@ distribution, and their standard error is propagated from the per-bin
 standard errors those rows already carry. The two distributions joined them
 when their totals became two-phase: a bin total is no longer a quantity
 \code{svytotal()} returns directly but a delta-method function of the measured
-bins and the reported total, so its standard error is likewise propagated
+bins, each stratum's catch and its effort (#696), so its standard error is
+likewise propagated
 rather than design-based. (The interval width is unchanged by that switch —
 \code{survey}'s \code{confint()} method for a \code{svystat} defaults to \code{df = Inf}, which
 is the normal quantile.)

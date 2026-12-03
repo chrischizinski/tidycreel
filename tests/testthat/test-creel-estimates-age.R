@@ -10,7 +10,7 @@ make_age_design <- function() {
   data(example_catch, package = "tidycreel")
 
   d <- suppressWarnings(
-    creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+    add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
   )
   d <- suppressWarnings(add_interviews(
     d,
@@ -48,7 +48,7 @@ make_age_design_no_ages <- function() {
   data(example_interviews, package = "tidycreel")
 
   d <- suppressWarnings(
-    creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+    add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
   )
   suppressWarnings(add_interviews(
     d,
@@ -152,33 +152,33 @@ test_that("AGD-11 est_age_distribution() ages are sorted ascending", {
 
 test_that("AGD-12 ungrouped catch estimate sums to total fish count", {
   d <- make_age_design()
-  result <- est_age_distribution(d, type = "catch")
-  # #310: the totals describe the REPORTED catch, not the aged subsample.
+  result <- suppressWarnings(est_age_distribution(d, type = "catch"))
+  # #310: the totals describe the reported catch, not the aged subsample.
   # Before #310 this summed to 18 -- the number of aged fish in example_ages.
-  reported <- weighted_interview_total(d, d$interviews[[d$catch_col]])
-  expect_equal(sum(result$estimate), reported, tolerance = 1e-8)
-  expect_equal(reported, 127)
+  # GH #696: the season's catch, not the interviewed 127; strata with catch
+  # but no aged fish are left out and reported.
+  season <- season_catch_total(d, d$interviews[[d$catch_col]])
+  expect_equal(composition_covered(result), season, tolerance = 1e-8)
+  expect_gt(season, 127)
 })
 
 test_that("AGD-13 ungrouped harvest estimate sums to harvest fish count", {
   d <- make_age_design()
-  result <- est_age_distribution(d, type = "harvest")
+  result <- suppressWarnings(est_age_distribution(d, type = "harvest"))
   # Before #310 this summed to 12, the aged harvest rows.
-  reported <- weighted_interview_total(d, d$interviews[[d$harvest_col]])
-  expect_equal(sum(result$estimate), reported, tolerance = 1e-8)
-  expect_equal(reported, 77)
+  season <- season_catch_total(d, d$interviews[[d$harvest_col]])
+  expect_equal(composition_covered(result), season, tolerance = 1e-8)
 })
 
 test_that("AGD-14 ungrouped release estimate sums to release fish count", {
   d <- make_age_design()
-  result <- est_age_distribution(d, type = "release")
+  result <- suppressWarnings(est_age_distribution(d, type = "release"))
   # Before #310 this summed to 6, the aged release rows.
-  reported <- weighted_interview_total(
+  season <- season_catch_total(
     d,
     d$interviews[[d$catch_col]] - d$interviews[[d$harvest_col]]
   )
-  expect_equal(sum(result$estimate), reported, tolerance = 1e-8)
-  expect_equal(reported, 50)
+  expect_equal(composition_covered(result), season, tolerance = 1e-8)
 })
 
 test_that("AGD-15 percent sums to 100 (ungrouped)", {
@@ -225,12 +225,11 @@ test_that("AGD-21 by = species returns expected per-species totals", {
   # A species group scales by that species' own reported total, which only the
   # catch table carries. Before #310 these were the aged counts: walleye 9,
   # bass 5, panfish 4.
-  result <- est_age_distribution(d, type = "catch", by = species) # nolint: object_usage_linter
-  est_by_species <- tapply(result$estimate, result$species, sum)
+  result <- suppressWarnings(est_age_distribution(d, type = "catch", by = species)) # nolint: object_usage_linter
   for (sp in unique(result[[d$catch_species_col]])) {
     expect_equal(
-      est_by_species[[sp]],
-      weighted_interview_total(d, species_reported_vector(d, sp, "catch")),
+      composition_covered(result, result$species == sp, sp),
+      season_catch_total(d, species_reported_vector(d, sp, "catch")),
       tolerance = 1e-8
     )
   }
@@ -278,9 +277,11 @@ test_that("AGD-26 harvest + release estimates equal catch estimate", {
   harvest <- est_age_distribution(d, type = "harvest")
   release <- est_age_distribution(d, type = "release")
   catch <- est_age_distribution(d, type = "catch")
+  # Exact on the season scale once the left-out strata are added back: a
+  # stratum may have aged harvested fish but no released ones (GH #696).
   expect_equal(
-    sum(harvest$estimate) + sum(release$estimate),
-    sum(catch$estimate),
+    composition_covered(harvest) + composition_covered(release),
+    composition_covered(catch),
     tolerance = 1e-8
   )
 })
@@ -485,7 +486,7 @@ test_that("AGD-43 (#317): the age path derives the reported total per pair too",
   ages <- merge(example_ages, iv[, c("interview_id", "gear")],
                 by = "interview_id", all.x = TRUE)
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,
@@ -505,20 +506,22 @@ test_that("AGD-43 (#317): the age path derives the reported total per pair too",
   res <- suppressWarnings(suppressMessages(
     est_age_distribution(d, type = "catch", by = c(species, gear))
   ))
-  got <- stats::aggregate(
-    res$estimate,
-    by = list(species = as.character(res$species), gear = as.character(res$gear)),
-    FUN = sum
-  )
-  totals <- stats::setNames(round(got$x, 6), paste(got$species, got$gear))
-
-  # Per-pair reported catch. The old per-table rule counted "caught" rows only
-  # and gives panfish/bank 15, walleye/bank 21, bass/boat 5, walleye/boat 15.
-  # (Values moved when #569 gave every example interview catch rows.)
-  expect_equal(totals[["panfish bank"]], 19)
-  expect_equal(totals[["walleye bank"]], 33)
-  expect_equal(totals[["bass boat"]], 22)
-  expect_equal(totals[["walleye boat"]], 33)
+  # Each species x gear group covers the season total of its per-pair
+  # reported catch (GH #696); the old per-table rule gives other per-interview
+  # counts and so other totals.
+  iv_gear <- d$interviews$gear
+  for (sp in c("panfish", "walleye", "bass")) {
+    for (g in c("bank", "boat")) {
+      rows <- as.character(res$species) == sp & as.character(res$gear) == g
+      if (!any(rows)) next
+      key <- group_key(data.frame(species = sp, gear = g), c("species", "gear")) # nolint: object_usage_linter
+      expect_equal(
+        composition_covered(res, rows, key),
+        season_catch_total(d, species_reported_vector(d, sp, "catch") * (iv_gear %in% g)),
+        tolerance = 1e-8
+      )
+    }
+  }
 })
 
 test_that("AGD-44 (#317): the age path refuses per group, not per species", {
@@ -540,7 +543,7 @@ test_that("AGD-44 (#317): the age path refuses per group, not per species", {
   expect_true(any(ages$species == "walleye" & ages$gear == "bank"))
   expect_true(any(catch2$species == "walleye"))
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,

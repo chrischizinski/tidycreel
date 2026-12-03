@@ -64,41 +64,66 @@ rather than only the observed sample.
 The estimator returns one row per occupied length bin, with weighted totals,
 standard errors, confidence intervals, and within-group percentages.
 
-Lengths are measured on a \strong{subsample} of the catch, so the bin totals are
-scaled onto the design-estimated reported catch rather than reporting the
-subsample itself. See the section below; the call warns whenever it rescales,
-and aborts when the design carries no total to scale to.
+Lengths are measured on a \strong{subsample} of the catch, so each stratum's
+measured composition is scaled onto that stratum's estimated season catch,
+and the strata summed. The result describes the season's catch, and needs
+counts attached with \code{\link[=add_counts]{add_counts()}}. See the section below; the call warns
+whenever it rescales, and aborts when the design carries no total to scale
+to.
 }
-\section{Two-phase estimation onto the reported catch}{
+\section{Scaling onto the season's catch}{
 
 Lengths are a second-phase sample: interviews report how many fish were
 caught, and some subset of those fish get measured. Expanding the measured
 fish through the interview design alone estimates \emph{the total number of fish
-that happened to be measured}, which is not the catch — on this package's
-example data it returns 14 against a reported harvest of 77. Because
+that happened to be measured}, which is not the catch -- on this package's
+example data it returned 14 against a reported harvest of 77. Because
 \code{\link[=est_biomass]{est_biomass()}} multiplies these counts by weight-at-length and calls the
 result total biomass, the error propagated to a headline number (GH #310).
 
-The estimator is therefore two-phase (double sampling, Cochran 1977 §12.9 —
-the same structure used for the camera calibration ratio). For bin \eqn{h}:
-\deqn{\hat{p}_h = \hat{N}_h^{\text{meas}} / \sum_j \hat{N}_j^{\text{meas}},
-  \qquad \hat{N}_h = \hat{p}_h \hat{T}}
-where \eqn{\hat{T}} is the design-estimated reported total for the group.
-Both parts come from a single \code{svytotal()} call, so the covariance between a
-bin and the reported total is estimated rather than assumed away, and the
-standard error is the delta method over that joint covariance.
+Scaling the pooled interviews onto the interviewed catch fixed the level
+but not the weighting: every interview counted alike, so a stratum
+interviewed out of proportion to how much it was fished pulled the
+distribution toward its own fish (GH #696). The estimator therefore works
+stratum by stratum. For stratum \eqn{h} and bin \eqn{j}:
+\deqn{\hat{N}_j = \sum_h \hat{T}_h \, \hat{p}_{hj}, \qquad
+  \hat{T}_h = \hat{E}_h \, \hat{Y}_h / \hat{X}_h, \qquad
+  \hat{p}_{hj} = \hat{M}_{hj} / \sum_k \hat{M}_{hk}}
+where \eqn{\hat{E}_h} is the stratum's estimated effort from
+\code{\link[=estimate_effort]{estimate_effort()}}, \eqn{\hat{Y}_h / \hat{X}_h} its ratio-of-means rate of
+the group's catch over complete trips, and \eqn{\hat{M}_{hj}} its measured
+fish in bin \eqn{j} (double sampling, Cochran 1977 sec. 12.9). The bins sum
+to \eqn{\sum_h \hat{T}_h}, the figure \code{\link[=estimate_total_catch]{estimate_total_catch()}} (or harvest,
+or release) reports with \code{estimator = "ratio-of-means"} and
+\code{use_trips = "complete"}.
 
-What this changes: \code{estimate}, \code{se} and the confidence bounds now describe
-the reported catch. \code{percent} and \code{cumulative_percent} are unchanged — a
-share is invariant to the subsample size, which is why the \emph{shape} of the
-distribution was always correct and only its \emph{level} was not.
+The measured counts, catch and effort come from one \code{svytotal()} over the
+interviews, so their covariance is estimated rather than assumed; the
+effort comes from the counts, a separate sample, and adds its own
+variance. The standard errors are the delta method over both.
 
-Where \eqn{\hat{T}} comes from depends on the grouping. A species group can
-only be scaled by that species' own total, which lives in the table attached
-by \code{\link[=add_catch]{add_catch()}}; grouping by species without it is refused rather than
-scaled by the all-species total. Any other grouping uses the interview-level
-column (\code{catch} or \code{harvest} from \code{\link[=add_interviews]{add_interviews()}}), with release implied
-as caught - harvested so that harvest and release sum back to catch.
+A stratum that caught the group but measured none of it has no
+composition to place its fish by. Its catch is left out, not borrowed from
+other strata, and a warning names the strata and the share of the season's
+catch left out; \code{attr(x, "unmeasured_total")} gives it per group. The
+distribution then sums to the catch of the strata that measured fish, and
+\code{percent} describes those strata only. A design without counts, a
+stratum whose effort cannot be estimated, or a fished stratum with no
+complete-trip interviews is refused: its catch is unknown, not zero.
+Bus-route and ice designs are refused, since their totals are
+Horvitz-Thompson sums with no stratum effort to scale by. On a sectioned
+design each section's counts give its own effort, and the cells are
+section by stratum.
+
+The effort's variance uses the same \code{variance} method as the interviews.
+
+Where the group's catch comes from depends on the grouping. A species group
+can only be scaled by that species' own catch, which lives in the table
+attached by \code{\link[=add_catch]{add_catch()}}; grouping by species without it is refused rather
+than scaled by the all-species catch. Any other grouping uses the
+interview-level column (\code{catch} or \code{harvest} from \code{\link[=add_interviews]{add_interviews()}}), with
+release implied as caught - harvested so that harvest and release sum back
+to catch where every stratum measured both.
 }
 
 \examples{
@@ -109,6 +134,8 @@ data(example_catch)
 
 
 design <- creel_design(example_calendar, date = date, strata = day_type)
+# Counts give each stratum's effort, which scales its fish onto the season.
+design <- add_counts(design, example_counts)
 design <- add_interviews(design, example_interviews,
   catch = catch_total, effort = hours_fished, harvest = catch_kept,
   trip_status = trip_status

@@ -48,7 +48,8 @@ allowed <- list(
     "Small sample size for CPUE estimation",
     "pooling over domains the counts do not classify",
     "rests on fewer than 10 trips",
-    "Age totals were rescaled"
+    "Age totals were scaled onto the season",
+    "Age totals leave out"
   ),
   `mark-recapture` = character(),
   # The roving example has 22 interviews, and the truncation example raises the
@@ -75,7 +76,8 @@ allowed <- list(
   # 17 trips for the rate; lengths are rescaled from a subsample.
   `visualisation` = c(
     "Small sample size for CPUE estimation",
-    "Length totals were rescaled"
+    "Length totals were scaled onto the season",
+    "Length totals leave out"
   ),
   # Explanation section (#480).
   `effort-pipeline` = character(),

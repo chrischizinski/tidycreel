@@ -363,6 +363,7 @@ two_phase_rescale <- function(meas, total, v) {
 #' @keywords internal
 #' @noRd
 warn_two_phase_rescale <- function(measured, reported, what) {
+  noun <- if (identical(what, "Age")) "Aged" else "Measured" # nolint: object_usage_linter
   if (!is.finite(measured) || !is.finite(reported) || measured <= 0) {
     return(invisible(NULL))
   }
@@ -371,15 +372,331 @@ warn_two_phase_rescale <- function(measured, reported, what) {
   }
   creel_warn(
     c(
-      "!" = "{what} totals were rescaled onto the reported catch.",
-      "i" = "Measured fish (weighted): {format(measured, digits = 6)}; reported:
-             {format(reported, digits = 6)} -- a factor of
+      "!" = "{what} totals were scaled onto the season's estimated catch.",
+      "i" = "{noun} fish (interview-weighted): {format(measured, digits = 6)};
+             season catch: {format(reported, digits = 6)} -- a factor of
              {format(reported / measured, digits = 3)}.",
       "i" = "{.field estimate}, {.field se} and the confidence bounds describe the
-             REPORTED catch, estimated from the measured subsample. Shares
-             ({.field percent}) are unaffected."
+             season's catch, each stratum's measured composition scaled onto
+             that stratum's catch (GH #696)."
     ),
     class = c("creel_warning_two_phase_rescale", "creel_warn_two_phase_rescale", "creel_warning")
+  )
+  invisible(NULL)
+}
+
+# Season scale (GH #696) -------------------------------------------------------
+#
+# A composition measured in the interviews describes the INTERVIEWED catch, and
+# the interviews are not spread over the strata in proportion to the fishing:
+# a weekday stratum interviewed twice as heavily as it was fished pulls the
+# pooled length distribution toward weekday fish. Each stratum's composition is
+# therefore scaled onto that stratum's own season catch, and the strata summed:
+#
+#   N_j = sum_h E_h * (Y_h / X_h) * (M_hj / S_h)
+#
+# E_h is the stratum's estimated effort; Y_h / X_h its ratio-of-means rate of
+# this group's catch over complete trips (the rate estimate_total_*() uses with
+# its defaults on an access design), so T_h = E_h Y_h / X_h is the stratum's
+# season catch of the group; M_hj / S_h the stratum's measured share in bin j.
+#
+# Y_h, X_h and M_hj come from ONE svytotal() over the interview survey, so
+# their covariance is estimated, not assumed. E_h comes from the counts, a
+# separate sample, so its covariance adds as an independent term -- the same
+# assumption the product totals and the #691 pooled rates make.
+
+#' Covariance matrix of the effort rows
+#'
+#' The matrix form of `effort_rows_weighted_var()`: the GLMM's `strata_vcov`
+#' when it reports one, else each row's own variance on the diagonal plus the
+#' aerial components shared by every row (GH #135, #150).
+#' @keywords internal
+#' @noRd
+effort_rows_vcov <- function(effort, se_E) { # nolint: object_name_linter
+  k <- length(se_E)
+  vc <- effort$strata_vcov
+  if (!is.null(vc) && identical(dim(vc), c(k, k))) {
+    return(unname(as.matrix(vc)))
+  }
+  comps <- effort$se_components
+  shared <- comps[intersect(c("visibility", "angler_ratio"), names(comps))]
+  shared <- Filter(function(x) length(x) == k, shared)
+  own_var <- se_E^2 - Reduce(`+`, lapply(shared, function(x) x^2), 0)
+  out <- diag(own_var, nrow = k)
+  for (x in shared) {
+    out <- out + tcrossprod(x)
+  }
+  out
+}
+
+#' Each effort cell's season effort, once per composition call
+#'
+#' The cells are the strata, or section x stratum on a sectioned design: each
+#' section's counts give its own effort, independent of the others', so the
+#' covariance is block diagonal over sections. Refuses what the season scale
+#' cannot use -- bus-route and ice designs, a design without counts, an
+#' effort that cannot be estimated, a fished cell with no complete-trip
+#' interviews -- and raises the totals' unit checks once (GH #696).
+#'
+#' @return List with `E` (named by cell key), `v` (its covariance), and
+#'   `key` (the cell key of each row of `design$interviews`).
+#' @keywords internal
+#' @noRd
+composition_effort <- function(design, variance, what, error_call) {
+  strata <- design$strata_cols %||% character(0)
+  needs_total <- c("creel_error_composition_needs_total", "creel_error_invalid_input")
+  see <- "See {.code ?est_length_distribution} for why."
+
+  if (isTRUE(design$design_type %in% c("bus_route", "ice"))) {
+    creel_abort(
+      c(
+        "{what} totals are scaled onto each stratum's season catch, which a \\
+         {.val {design$design_type}} design does not estimate.",
+        "x" = "Its totals are Horvitz-Thompson sums over site visits, with no \\
+               stratum effort to scale a composition by.",
+        "i" = see
+      ),
+      class = needs_total,
+      call = error_call
+    )
+  }
+  if (is.null(design$counts)) {
+    creel_abort(
+      c(
+        "{what} totals are scaled onto each stratum's season catch, and this design has no counts.",
+        "x" = "Without each stratum's effort the measured fish describe only the \\
+               interviewed catch, weighted by how heavily each stratum was interviewed.",
+        "i" = paste("Add counts with {.fn add_counts}.", see)
+      ),
+      class = needs_total,
+      call = error_call
+    )
+  }
+  # Effort x rate: the checks the product totals raise (GH #582).
+  warn_party_hours_product(design, call = error_call) # nolint: object_usage_linter
+  check_product_units(design, call = error_call) # nolint: object_usage_linter
+
+  sec_col <- design$section_col
+  sectioned <- !is.null(design[["sections"]]) && !is.null(sec_col) &&
+    sec_col %in% names(design$counts) && sec_col %in% names(design$interviews)
+  sections <- if (sectioned) unique(as.character(design$counts[[sec_col]])) else ""
+  cell_of <- function(df, sec) {
+    k <- if (length(strata) > 0L) group_key(df, strata) else rep(".all", nrow(df)) # nolint: object_usage_linter
+    if (sectioned) paste(sec, k, sep = "\u001e") else k
+  }
+  parts <- lapply(sections, function(sec) {
+    ed <- design
+    if (sectioned) {
+      ed$counts <- design$counts[as.character(design$counts[[sec_col]]) == sec, , drop = FALSE]
+      ed$sections <- NULL
+    }
+    eff <- tryCatch(
+      if (length(strata) > 0L) {
+        estimate_effort(ed, by = dplyr::all_of(strata), variance = variance) # nolint: object_usage_linter
+      } else {
+        estimate_effort(ed, variance = variance) # nolint: object_usage_linter
+      },
+      error = function(e) {
+        creel_abort(
+          c(
+            "{what} totals are scaled onto each stratum's season catch, \\
+             and a stratum's effort could not be estimated.",
+            "i" = paste("Fix the effort error below.", see)
+          ),
+          parent = e,
+          class = needs_total,
+          call = error_call
+        )
+      }
+    )
+    est <- eff$estimates
+    list(
+      E = stats::setNames(est$estimate, cell_of(est, sec)),
+      v = effort_rows_vcov(eff, est$se)
+    )
+  })
+  e_all <- do.call(c, lapply(parts, `[[`, "E"))
+  k <- length(e_all)
+  v_all <- matrix(0, k, k)
+  at <- 0L
+  for (pt in parts) {
+    n <- length(pt$E)
+    v_all[at + seq_len(n), at + seq_len(n)] <- pt$v
+    at <- at + n
+  }
+
+  ivs <- design$interviews
+  # Each interview's cell: its own section's, on a sectioned design.
+  key <- if (sectioned) {
+    base <- if (length(strata) > 0L) group_key(ivs, strata) else rep(".all", nrow(ivs)) # nolint: object_usage_linter
+    paste(as.character(ivs[[sec_col]]), base, sep = "\u001e")
+  } else {
+    cell_of(ivs, "")
+  }
+
+  # Every fished cell needs interviews, and complete trips among them: its
+  # catch is otherwise unknown, not zero.
+  x <- as.numeric(ivs[[design$angler_effort_col]])
+  rated <- !is.na(x) & x > 0
+  if (!is.null(design$trip_status_col)) {
+    rated <- rated & ivs[[design$trip_status_col]] %in% "complete"
+  }
+  fished <- names(e_all)[is.na(e_all) | e_all > 0]
+  unrated <- setdiff(fished, unique(key[rated]))
+  if (length(unrated) > 0L) {
+    creel_abort(
+      c(
+        "{what} totals need each fished stratum's catch rate, and some strata \\
+         have effort but no complete-trip interviews.",
+        "x" = "No usable complete trips in: {.val {gsub('\u001e', ' / ', unrated, fixed = TRUE)}}.",
+        "i" = see
+      ),
+      class = needs_total,
+      call = error_call
+    )
+  }
+  list(E = e_all, v = v_all, key = key, rated = rated, x = x)
+}
+
+#' Scale one group's composition onto the season catch, stratum by stratum
+#'
+#' @param design The creel_design.
+#' @param interviews_aug `design$interviews` with the bin columns added.
+#' @param bin_cols Names of the bin columns, in output order.
+#' @param group_total Per-interview reported count of this group, from
+#'   `reported_total_per_interview()`.
+#' @param effort The list from `composition_effort()`.
+#' @param variance Variance method.
+#' @param error_call Call for refusals.
+#' @return List with `estimate`, `se`, `vcov` (bins x bins), `measured` (the
+#'   interview-scale total of measured fish in the strata scaled), `reported`
+#'   (the season catch of the strata with measured fish, sum of their T_h) and
+#'   `unmeasured` (named by stratum, the season catch of strata that caught the
+#'   group but measured none of it, which is left out).
+#' @keywords internal
+#' @noRd
+season_rescale <- function(design, interviews_aug, bin_cols, group_total,
+                           effort, variance, error_call) {
+  e_all <- effort$E
+  h_key <- effort$key
+  rated <- effort$rated
+  x <- effort$x
+  meas_mat <- as.matrix(interviews_aug[, bin_cols, drop = FALSE])
+  meas_any <- rowSums(meas_mat) > 0
+
+  # The cells this group touches: measured fish, or reported catch on a rated
+  # interview. Every other fished cell has complete trips (checked once per
+  # call) on which this group's catch was zero -- an observed zero.
+  touched <- unique(h_key[meas_any | (rated & group_total > 0)])
+
+  # One svytotal() over per-cell columns: each bin, the group's catch and the
+  # effort on rated interviews, each restricted to the cell.
+  cols <- list()
+  for (h in seq_along(touched)) {
+    in_h <- h_key == touched[h]
+    for (j in seq_along(bin_cols)) {
+      cols[[sprintf(".m_%d_%d", h, j)]] <- meas_mat[, j] * in_h
+    }
+    cols[[sprintf(".y_%d", h)]] <- ifelse(rated & in_h, group_total, 0)
+    cols[[sprintf(".x_%d", h)]] <- ifelse(rated & in_h, x, 0)
+  }
+  aug <- cbind(interviews_aug, as.data.frame(cols))
+  temp_design <- rebuild_interview_survey(design, aug) # nolint: object_usage_linter
+  svy_design <- get_variance_design(temp_design$interview_survey, variance) # nolint: object_usage_linter
+  fit <- wrap_survey_call(survey::svytotal(stats::reformulate(names(cols)), svy_design)) # nolint: object_usage_linter
+  theta <- stats::setNames(as.numeric(stats::coef(fit)), names(cols))
+  v <- as.matrix(stats::vcov(fit))
+
+  n_bins <- length(bin_cols)
+  est <- numeric(n_bins)
+  g_svy <- matrix(0, n_bins, length(theta), dimnames = list(NULL, names(theta)))
+  g_e <- matrix(0, n_bins, length(e_all))
+  measured <- 0
+  reported <- 0
+  unmeasured <- numeric(0)
+  for (h in seq_along(touched)) {
+    m_names <- sprintf(".m_%d_%d", h, seq_len(n_bins))
+    m <- theta[m_names]
+    s <- sum(m)
+    y <- theta[[sprintf(".y_%d", h)]]
+    xh <- theta[[sprintf(".x_%d", h)]]
+    # Positional, not [[: a stratum may be labelled "" (GH #618).
+    e_pos <- match(touched[h], names(e_all))
+    e_h <- unname(e_all[e_pos])
+    label <- gsub("\u001e", " / ", touched[h], fixed = TRUE)
+    if (y == 0) {
+      # Complete trips in the cell caught none of the group: no fish to place
+      # in bins, whatever was measured.
+      next
+    }
+    rate <- y / xh
+    t_h <- e_h * rate
+    if (s <= 0) {
+      # Caught there, measured nowhere there: its fish have no composition to
+      # place them by. Left out and reported, not borrowed from other strata
+      # (GH #696).
+      unmeasured[[label]] <- t_h
+      next
+    }
+    measured <- measured + s
+    p <- m / s
+    est <- est + p * t_h
+    reported <- reported + t_h
+    # dN_j / dM_hk = T_h (delta_jk S_h - M_hj) / S_h^2
+    g_m <- -t_h * outer(m, rep(1, n_bins)) / s^2
+    diag(g_m) <- diag(g_m) + t_h / s
+    g_svy[, m_names] <- g_m
+    g_svy[, sprintf(".y_%d", h)] <- e_h * p / xh
+    g_svy[, sprintf(".x_%d", h)] <- -e_h * p * y / xh^2
+    g_e[, e_pos] <- p * rate
+  }
+
+  # Only the cells this group uses: a cell whose effort SE is unknown must not
+  # poison the groups that never touch it.
+  used <- which(colSums(g_e != 0) > 0)
+  vcov_est <- g_svy %*% v %*% t(g_svy) +
+    g_e[, used, drop = FALSE] %*% effort$v[used, used, drop = FALSE] %*% t(g_e[, used, drop = FALSE])
+  vcov_est <- (vcov_est + t(vcov_est)) / 2
+  tol <- .Machine$double.eps^0.5 * max(1, reported^2)
+  se <- vapply(diag(vcov_est), function(vh) {
+    if (!is.finite(vh) || vh < -tol) {
+      return(NA_real_)
+    }
+    sqrt(max(vh, 0))
+  }, numeric(1))
+  list(
+    estimate = unname(est), se = unname(se), vcov = unname(vcov_est),
+    measured = measured, reported = reported, unmeasured = unmeasured
+  )
+}
+
+#' Warn that strata with catch but no measured fish were left out
+#'
+#' @param left_out Named numeric: season catch left out, named by group and
+#'   stratum.
+#' @param included Season catch the distribution covers.
+#' @param what "Length" or "Age".
+#' @param type "catch", "harvest" or "release".
+#' @keywords internal
+#' @noRd
+warn_unmeasured_strata <- function(left_out, included, what, type) {
+  if (length(left_out) == 0L) {
+    return(invisible(NULL))
+  }
+  share <- sum(left_out) / (sum(left_out) + included) # nolint: object_usage_linter
+  verb <- if (identical(what, "Age")) "aged" else "measured" # nolint: object_usage_linter
+  cap_verb <- if (identical(what, "Age")) "Age" else "Measure" # nolint: object_usage_linter
+  detail <- paste0(names(left_out), " (", format(round(left_out), big.mark = ","), ")") # nolint: object_usage_linter
+  creel_warn(
+    c(
+      "!" = "{what} totals leave out {format(round(100 * share), nsmall = 0)}% of the season {type}: \\
+             strata that caught it but {verb} none of it.",
+      "x" = "Left out: {detail}.",
+      "i" = "{.field estimate} sums to the season {type} of the strata with measured fish, \\
+             and {.field percent} describes those strata only. {cap_verb} fish there, or \\
+             group so those strata are estimated apart. See {.code ?est_length_distribution}."
+    ),
+    class = c("creel_warning_composition_unmeasured_strata", "creel_warning")
   )
   invisible(NULL)
 }

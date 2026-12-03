@@ -46,6 +46,8 @@
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status
@@ -69,14 +71,15 @@
 #'
 #' est_age_distribution(design, by = species)
 #'
-#' @section Two-phase estimation onto the reported catch:
+#' @section Scaling onto the season's catch:
 #' Ages are read from a **subsample** of the catch, exactly as lengths are, so
-#' the age-class totals are scaled onto the design-estimated reported total
-#' rather than reporting the subsample: \eqn{\hat{N}_a = \hat{p}_a \hat{T}}.
-#' See [est_length_distribution()] for the estimator, its variance, and where
-#' \eqn{\hat{T}} comes from. `percent` and `cumulative_percent` are unaffected.
-#' The call warns when it rescales and aborts when no total is available
-#' (GH #310).
+#' each stratum's aged composition is scaled onto that stratum's estimated
+#' season catch and the strata summed:
+#' \eqn{\hat{N}_a = \sum_h \hat{T}_h \hat{p}_{ha}} (GH #310, #696). The
+#' design needs counts attached with [add_counts()]. A stratum that caught the
+#' group but aged none of it is left out with a warning. See
+#' [est_length_distribution()] for the estimator, its variance, and where the
+#' catch comes from.
 #'
 #' @family "Estimation"
 #' @export
@@ -172,6 +175,11 @@ est_age_distribution <- function(
   base_interviews <- design$interviews
   measured_total <- 0
   reported_total <- 0
+  left_out <- numeric(0)
+  # Each stratum's effort, once: the scale every group's composition is put
+  # on (GH #696).
+  effort <- composition_effort(design, variance, "Age", rlang::caller_env()) # nolint: object_usage_linter
+  unmeasured_by_group <- numeric(0)
   uid_col <- design$ages_interview_uid_col
 
   if (length(by_vars) == 0L) {
@@ -256,23 +264,27 @@ est_age_distribution <- function(
         class = "creel_error_no_rescale_total"
       )
     }
-    interviews_aug$.group_total <- group_total
-
-    temp_design <- rebuild_interview_survey(design, interviews_aug) # nolint: object_usage_linter
-    svy_design <- get_variance_design(temp_design$interview_survey, variance) # nolint: object_usage_linter
-    age_formula <- stats::reformulate(c(age_lookup$age_col, ".group_total"))
-    svy_result <- wrap_survey_call(survey::svytotal(age_formula, svy_design)) # nolint: object_usage_linter
-
-    all_est <- as.numeric(stats::coef(svy_result))
-    v_all <- as.matrix(stats::vcov(svy_result))
-    n_ages <- length(age_lookup$age_col)
-    measured <- all_est[seq_len(n_ages)]
-    reported <- all_est[n_ages + 1L]
-
-    measured_total <- measured_total + sum(measured)
-    reported_total <- reported_total + reported
-
-    rescaled <- two_phase_rescale(measured, reported, v_all) # nolint: object_usage_linter
+    # Each stratum's composition is scaled onto that stratum's season catch
+    # and the strata summed (GH #696), not the pooled interviews onto the
+    # interviewed catch (GH #310), which weighted each stratum by how heavily
+    # it was interviewed.
+    rescaled <- season_rescale( # nolint: object_usage_linter
+      design, interviews_aug, age_lookup$age_col, group_total,
+      effort = effort, variance = variance, error_call = rlang::caller_env()
+    )
+    measured_total <- measured_total + rescaled$measured
+    reported_total <- reported_total + rescaled$reported
+    unmeasured_by_group[[
+      if (length(by_vars) > 0L) group_key(group_values[[i]], by_vars) else ".all" # nolint: object_usage_linter
+    ]] <- sum(rescaled$unmeasured)
+    if (length(rescaled$unmeasured) > 0L) {
+      prefix <- if (length(by_vars) > 0L) {
+        paste0(paste(vapply(by_vars, function(v) as.character(group_values[[i]][[v]][1]), ""), collapse = " / "), ": ")
+      } else {
+        ""
+      }
+      left_out <- c(left_out, stats::setNames(rescaled$unmeasured, paste0(prefix, names(rescaled$unmeasured))))
+    }
     estimates <- rescaled$estimate
     ses <- rescaled$se
 
@@ -345,6 +357,7 @@ est_age_distribution <- function(
   rownames(result) <- NULL
 
   warn_two_phase_rescale(measured_total, reported_total, "Age") # nolint: object_usage_linter
+  warn_unmeasured_strata(left_out, reported_total, "Age", type) # nolint: object_usage_linter
 
   class(result) <- c("creel_age_distribution", "data.frame")
   attr(result, "method") <- "age-distribution"
@@ -354,6 +367,10 @@ est_age_distribution <- function(
   attr(result, "type") <- type
   attr(result, "measured_total") <- measured_total
   attr(result, "reported_total") <- reported_total
+  # Season catch of strata that caught the group but measured none of it,
+  # left out of `estimate` (GH #696): one value per group, keyed as
+  # `bin_vcov` is, 0 when none was.
+  attr(result, "unmeasured_total") <- unmeasured_by_group
   result
 }
 
@@ -447,6 +464,8 @@ est_age_distribution <- function(
 #'
 #'
 #' design <- creel_design(example_calendar, date = date, strata = day_type)
+#' # Counts give each stratum's effort, which scales its fish onto the season.
+#' design <- add_counts(design, example_counts)
 #' design <- add_interviews(design, example_interviews,
 #'   catch = catch_total, effort = hours_fished, harvest = catch_kept,
 #'   trip_status = trip_status

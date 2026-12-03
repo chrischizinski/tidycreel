@@ -122,7 +122,8 @@
 #' standard errors those rows already carry. The two distributions joined them
 #' when their totals became two-phase: a bin total is no longer a quantity
 #' `svytotal()` returns directly but a delta-method function of the measured
-#' bins and the reported total, so its standard error is likewise propagated
+#' bins, each stratum's catch and its effort (#696), so its standard error is
+#' likewise propagated
 #' rather than design-based. (The interval width is unchanged by that switch —
 #' `survey`'s `confint()` method for a `svystat` defaults to `df = Inf`, which
 #' is the normal quantile.)

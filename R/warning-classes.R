@@ -94,6 +94,9 @@
 #'   \item{\code{creel_warning_rate_group_heterogeneous}}{Tier 1. A rate group pools
 #'     strata whose rates differ, interviewed out of proportion to their
 #'     effort, so the group's rate departs from the effort-weighted one.}
+#'   \item{\code{creel_warning_composition_unmeasured_strata}}{Tier 1. A length or age
+#'     distribution left out strata that caught the fish but measured none of
+#'     them, so it sums to less than the season catch.}
 #'   \item{\code{creel_warning_zero_catch_excluded}}{Tier 1. Trips that caught
 #'     none of a species were left out, so the rate is among trips that caught
 #'     it.}
@@ -110,8 +113,9 @@
 #'   \item{\code{creel_warning_mor_truncation}}{Tier 2. 10 percent or more of
 #'     incomplete trips were shorter than `truncate_at` and left out of a
 #'     mean-of-ratios rate (below 10 percent this is a message).}
-#'   \item{\code{creel_warning_two_phase_rescale}}{Tier 1. Two-phase totals were
-#'     rescaled onto the reported catch.}
+#'   \item{\code{creel_warning_two_phase_rescale}}{Tier 1. A length or age
+#'     distribution was scaled from the measured fish onto the season's
+#'     estimated catch.}
 #'   \item{\code{creel_warning_asymmetric_coverage}}{Tier 1. Count frames in a
 #'     hybrid design cover different date-stratum cells.}
 #' }
@@ -340,6 +344,7 @@ creel_warning_tiers <- c(
   creel_warning_pooled_domain_mix = 1L,
   creel_warning_interview_weighting = 1L,
   creel_warning_rate_group_heterogeneous = 1L,
+  creel_warning_composition_unmeasured_strata = 1L,
   creel_warning_combine_partial_overlap = 1L,
   creel_warning_repeated_sampling_units = 1L,
   creel_warning_section_covariance_invalid = 1L,
