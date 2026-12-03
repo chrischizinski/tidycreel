@@ -10,7 +10,7 @@ make_design_with_lengths_for_est <- function() {
   data(example_catch, package = "tidycreel")
 
   d <- suppressWarnings(
-    creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+    add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
   )
   d <- suppressWarnings(add_interviews(
     d,
@@ -51,7 +51,7 @@ make_design_no_lengths_for_est <- function() {
   data(example_interviews, package = "tidycreel")
 
   d <- suppressWarnings(
-    creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+    add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
   )
   suppressWarnings(add_interviews(
     d,
@@ -145,32 +145,37 @@ test_that("ungrouped catch estimate sums to expected total fish count for exampl
   # the test states the two-phase identity instead of restating an output.
   # Before #310 this summed to 37 -- the number of measured fish.
   d <- make_design_with_lengths_for_est()
-  result <- est_length_distribution(d, type = "catch")
-  reported <- weighted_interview_total(d, d$interviews[[d$catch_col]])
-  expect_equal(sum(result[["estimate"]]), reported, tolerance = 1e-8)
-  expect_equal(reported, 127)
+  result <- suppressWarnings(est_length_distribution(d, type = "catch"))
+  # GH #696: the season's catch, each stratum's effort times its rate, not the
+  # interviewed catch (127). Strata that caught fish but measured none are
+  # left out and reported.
+  season <- season_catch_total(d, d$interviews[[d$catch_col]])
+  expect_equal(composition_covered(result), season, tolerance = 1e-8)
+  expect_gt(season, 127)
 })
 
 test_that("ungrouped harvest estimate sums to expected total harvest fish count", {
   # Before #310 this summed to 14, the measured harvest fish.
   d <- make_design_with_lengths_for_est()
-  result <- est_length_distribution(d, type = "harvest")
-  reported <- weighted_interview_total(d, d$interviews[[d$harvest_col]])
-  expect_equal(sum(result[["estimate"]]), reported, tolerance = 1e-8)
-  expect_equal(reported, 77)
+  result <- suppressWarnings(est_length_distribution(d, type = "harvest"))
+  season <- season_catch_total(d, d$interviews[[d$harvest_col]])
+  expect_equal(composition_covered(result), season, tolerance = 1e-8)
+  # Both day types measured harvested fish, so nothing is left out.
+  expect_equal(sum(result[["estimate"]]), season, tolerance = 1e-8)
 })
 
 test_that("ungrouped release estimate sums to expected expanded release fish count", {
   # Release has no interview column; the catch model implies it as
   # caught - harvested. Before #310 this summed to 23, the measured releases.
   d <- make_design_with_lengths_for_est()
-  result <- est_length_distribution(d, type = "release")
-  reported <- weighted_interview_total(
+  result <- suppressWarnings(est_length_distribution(d, type = "release"))
+  season <- season_catch_total(
     d,
     d$interviews[[d$catch_col]] - d$interviews[[d$harvest_col]]
   )
-  expect_equal(sum(result[["estimate"]]), reported, tolerance = 1e-8)
-  expect_equal(reported, 50)
+  expect_equal(composition_covered(result), season, tolerance = 1e-8)
+  # No weekend release was measured: its releases are left out, not zero.
+  expect_gt(attr(result, "unmeasured_total")[[".all"]], 0)
 })
 
 test_that("grouped species estimate returns expected species totals", {
@@ -178,12 +183,11 @@ test_that("grouped species estimate returns expected species totals", {
   # A species group can only be scaled by that species' own reported total,
   # which lives in the catch table -- the interview column is not
   # species-resolved. Pinned against that table directly.
-  result <- est_length_distribution(d, type = "catch", by = species) # nolint: object_usage_linter
-  est_by_species <- tapply(result[["estimate"]], result[["species"]], sum)
+  result <- suppressWarnings(est_length_distribution(d, type = "catch", by = species)) # nolint: object_usage_linter
   for (sp in unique(result[[d$catch_species_col]])) {
     expect_equal(
-      est_by_species[[sp]],
-      weighted_interview_total(d, species_reported_vector(d, sp, "catch")),
+      composition_covered(result, result[["species"]] == sp, sp),
+      season_catch_total(d, species_reported_vector(d, sp, "catch")),
       tolerance = 1e-8
     )
   }
@@ -348,7 +352,7 @@ test_that("EST-LD-16 (#310): measuring each fish twice does not change the total
   data("example_catch", package = "tidycreel")
 
   build <- function(lengths_df) {
-    d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+    d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
     d <- suppressWarnings(suppressMessages(add_interviews(
       d, example_interviews,
       catch = catch_total, effort = hours_fished,
@@ -400,13 +404,14 @@ test_that("EST-LD-17 (#310): the totals reconcile with the design's reported tot
   # design's own harvest total must estimate the same quantity.
   expect_equal(
     sum(ld$estimate),
-    weighted_interview_total(d, d$interviews[[d$harvest_col]]),
+    season_catch_total(d, d$interviews[[d$harvest_col]]),
     tolerance = 1e-8
   )
 
-  # The scale factor is recorded rather than left to be inferred.
+  # The scale factor is recorded rather than left to be inferred: the season
+  # harvest (GH #696), no longer the interviewed 77.
   expect_equal(attr(ld, "measured_total"), 14)
-  expect_equal(attr(ld, "reported_total"), 77)
+  expect_equal(attr(ld, "reported_total"), sum(ld$estimate), tolerance = 1e-8)
 })
 
 test_that("EST-LD-18 (#310): rescaling warns, and says by how much", {
@@ -420,7 +425,7 @@ test_that("EST-LD-18 (#310): rescaling warns, and says by how much", {
   )
   expect_warning(
     est_length_distribution(d, type = "harvest", bin_width = 25),
-    "factor of 5.5"
+    "season's estimated catch"
   )
 })
 
@@ -432,7 +437,7 @@ test_that("EST-LD-19 (#310): refuses when no reported total is available", {
   # No `harvest =` on this design, so there is nothing to scale a harvest
   # distribution to. Refusing is the point: the alternative is a total on a
   # measured-fish basis, which is exactly what #310 removed.
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, example_interviews,
     catch = catch_total, effort = hours_fished, trip_status = trip_status
@@ -472,10 +477,10 @@ test_that("EST-LD-20 (#310): a grouped request's parts sum back to the whole", {
   ld <- suppressWarnings(est_length_distribution(d, type = "catch", by = species, bin_width = 25))
   species_seen <- unique(ld[[d$catch_species_col]])
   expect_equal(
-    sum(ld$estimate),
+    sum(ld$estimate) + sum(attr(ld, "unmeasured_total")),
     sum(vapply(
       species_seen,
-      function(sp) weighted_interview_total(d, species_reported_vector(d, sp, "catch")),
+      function(sp) season_catch_total(d, species_reported_vector(d, sp, "catch")),
       numeric(1)
     )),
     tolerance = 1e-8
@@ -499,7 +504,7 @@ test_that("EST-LD-21 (#310): a species with no 'caught' row falls back per speci
   expect_true(any(ct$catch_type == "caught"))
   expect_true(any(ct$species == "walleye"))
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, example_interviews,
     catch = catch_total, effort = hours_fished,
@@ -518,12 +523,16 @@ test_that("EST-LD-21 (#310): a species with no 'caught' row falls back per speci
   ))
 
   ld <- suppressWarnings(est_length_distribution(d, type = "catch", by = species, bin_width = 25))
-  walleye <- sum(ld$estimate[ld$species == "walleye"])
+  walleye <- composition_covered(ld, ld$species == "walleye", "walleye")
 
-  # Not zero, and equal to walleye's harvested + released.
+  # Not zero, and equal to the season total of walleye's harvested + released,
+  # per interview.
   wal <- ct[ct$species == "walleye" & ct$catch_type %in% c("harvested", "released"), ]
+  per_iv <- tapply(wal$count, wal$interview_id, sum)
+  vec <- per_iv[as.character(d$interviews$interview_id)]
+  vec[is.na(vec)] <- 0
   expect_gt(walleye, 0)
-  expect_equal(walleye, sum(wal$count), tolerance = 1e-8)
+  expect_equal(walleye, season_catch_total(d, vec), tolerance = 1e-8)
 })
 
 test_that("EST-LD-22 (#310): a species with no reported rows is refused, not scaled to zero", {
@@ -539,7 +548,7 @@ test_that("EST-LD-22 (#310): a species with no reported rows is refused, not sca
   ct <- example_catch[example_catch$species != "walleye", , drop = FALSE]
   expect_true(any(example_lengths$species == "walleye"))
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, example_interviews,
     catch = catch_total, effort = hours_fished,
@@ -575,7 +584,7 @@ test_that("EST-LD-23 (#310): a missing reported count is refused, not read as ze
   iv <- example_interviews
   iv$catch_kept[3] <- NA
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,
@@ -634,7 +643,7 @@ test_that("EST-LD-25 (#310): factor species columns with different levels still 
   lens$species <- factor(lens$species, levels = c(sort(unique(lens$species)), "pike"))
   expect_false(identical(levels(ct$species), levels(lens$species)))
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, example_interviews,
     catch = catch_total, effort = hours_fished,
@@ -655,12 +664,12 @@ test_that("EST-LD-25 (#310): factor species columns with different levels still 
   ld <- suppressWarnings(est_length_distribution(d, type = "catch", by = species, bin_width = 25))
   est <- tapply(ld$estimate, as.character(ld$species), sum)
 
-  # Each species still scales to its own reported total, not to an error and
+  # Each species still scales to its own season total, not to an error and
   # not to zero.
   for (sp in names(est)) {
     expect_equal(
-      as.numeric(est[[sp]]),
-      weighted_interview_total(d, species_reported_vector(d, sp, "catch")),
+      composition_covered(ld, as.character(ld$species) == sp, sp),
+      season_catch_total(d, species_reported_vector(d, sp, "catch")),
       tolerance = 1e-8
     )
   }
@@ -685,7 +694,7 @@ test_that("EST-LD-26 (#310): an NA grouping value keeps its own interviews", {
   lens$gear <- iv$gear[match(lens$interview_id, iv$interview_id)]
   expect_true(anyNA(lens$gear))
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,
@@ -705,8 +714,8 @@ test_that("EST-LD-26 (#310): an NA grouping value keeps its own interviews", {
   # The NA group's total is the harvest reported by the interviews whose gear
   # is itself NA -- not zero.
   expect_equal(
-    sum(na_rows$estimate),
-    weighted_interview_total(d, ifelse(is.na(iv$gear), iv$catch_kept, 0)),
+    composition_covered(ld, is.na(ld$gear), group_key(na_rows[1, , drop = FALSE], "gear")), # nolint: object_usage_linter
+    season_catch_total(d, ifelse(is.na(iv$gear), iv$catch_kept, 0)),
     tolerance = 1e-8
   )
   expect_gt(sum(na_rows$estimate), 0)
@@ -735,7 +744,7 @@ test_that("EST-LD-27 (#310): a bad interview OUTSIDE the group does not abort th
   lens <- example_lengths
   lens$gear <- "bank"
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,
@@ -756,8 +765,8 @@ test_that("EST-LD-27 (#310): a bad interview OUTSIDE the group does not abort th
   # And it scales onto the bank interviews' own reported harvest -- the NA is
   # excluded because its interview is out of group, not because NA became 0.
   expect_equal(
-    sum(ld$estimate),
-    weighted_interview_total(d, ifelse(iv$gear == "bank", iv$catch_kept, 0)),
+    composition_covered(ld, key = "bank"),
+    season_catch_total(d, ifelse(iv$gear == "bank", iv$catch_kept, 0)),
     tolerance = 1e-8
   )
   expect_gt(sum(ld$estimate), 0)
@@ -779,7 +788,7 @@ test_that("EST-LD-28 (#310): an out-of-group harvest > catch does not abort a re
   lens <- example_lengths
   lens$gear <- "bank"
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   # harvest > catch is a Tier-1 validation failure, so the row only reaches the
   # design with allow_invalid = TRUE. That is the point: the estimator must
   # still decide for itself which interviews its own request depends on.
@@ -800,8 +809,8 @@ test_that("EST-LD-28 (#310): an out-of-group harvest > catch does not abort a re
     est_length_distribution(d, type = "release", by = gear, bin_width = 25)
   )
   expect_equal(
-    sum(ld$estimate),
-    weighted_interview_total(
+    composition_covered(ld, key = "bank"),
+    season_catch_total(
       d, ifelse(iv$gear == "bank", iv$catch_total - iv$catch_kept, 0)
     ),
     tolerance = 1e-8
@@ -832,7 +841,7 @@ test_that("EST-LD-29 (#310): an in-group bad interview is still refused", {
   lens <- example_lengths
   lens$gear <- "bank"
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,
@@ -883,7 +892,7 @@ test_that("EST-LD-30 (#317): the reported total derives per species-interview pa
   lens <- merge(example_lengths, iv[, c("interview_id", "gear")],
                 by = "interview_id", all.x = TRUE)
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,
@@ -904,27 +913,23 @@ test_that("EST-LD-30 (#317): the reported total derives per species-interview pa
   res <- suppressWarnings(suppressMessages(
     est_length_distribution(d, type = "catch", by = c(species, gear), bin_width = 25)
   ))
-  got <- stats::aggregate(
-    res$estimate,
-    by = list(species = as.character(res$species), gear = as.character(res$gear)),
-    FUN = sum
-  )
-  key <- paste(got$species, got$gear)
-  totals <- stats::setNames(round(got$x, 6), key)
-
-  # Reported catch per species x gear under the per-pair rule. The old
-  # per-table rule counted only the "caught" rows and returns
-  # panfish/bank 15, walleye/bank 21, bass/boat 5, walleye/boat 15 -- so these
-  # values fail against it, which is what makes the test discriminating.
-  # (Values moved when #569 gave every example interview catch rows.)
-  expect_equal(totals[["panfish bank"]], 19)
-  expect_equal(totals[["walleye bank"]], 33)
-  expect_equal(totals[["bass boat"]], 22)
-  expect_equal(totals[["walleye boat"]], 33)
-
-  # And the gear parts still sum to the species whole (#319 pinned 55 before
-  # #569 added catch rows for ten interviews).
-  expect_equal(totals[["walleye bank"]] + totals[["walleye boat"]], 66)
+  # Each species x gear group covers the season total of that group's
+  # per-pair reported catch (GH #696). The old per-table rule counted only the
+  # "caught" rows, which gives different per-interview counts and so
+  # different season totals -- what makes the test discriminating.
+  iv_gear <- d$interviews$gear
+  for (sp in c("panfish", "walleye", "bass")) {
+    for (g in c("bank", "boat")) {
+      rows <- as.character(res$species) == sp & as.character(res$gear) == g
+      if (!any(rows)) next
+      key <- group_key(data.frame(species = sp, gear = g), c("species", "gear")) # nolint: object_usage_linter
+      expect_equal(
+        composition_covered(res, rows, key),
+        season_catch_total(d, species_reported_vector(d, sp, "catch") * (iv_gear %in% g)),
+        tolerance = 1e-8
+      )
+    }
+  }
 })
 
 test_that("EST-LD-31 (#317): refuses per group, not per species", {
@@ -949,7 +954,7 @@ test_that("EST-LD-31 (#317): refuses per group, not per species", {
   expect_true(any(lens$species == "walleye" & lens$gear == "bank"))
   expect_true(any(catch2$species == "walleye"))
 
-  d <- suppressMessages(creel_design(example_calendar, date = date, strata = day_type))
+  d <- suppressMessages(add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)))
   d <- suppressWarnings(suppressMessages(add_interviews(
     d, iv,
     catch = catch_total, effort = hours_fished,

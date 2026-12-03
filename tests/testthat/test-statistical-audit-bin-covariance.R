@@ -22,7 +22,7 @@ ld_for_covariance <- function() {
   d <- suppressWarnings(suppressMessages(
     add_lengths(
       add_interviews(
-        creel_design(example_calendar, date = date, strata = day_type), # nolint: object_usage_linter
+        add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)), # nolint: object_usage_linter
         example_interviews,
         catch = catch_total, # nolint: object_usage_linter
         effort = hours_fished, # nolint: object_usage_linter
@@ -85,50 +85,91 @@ reference_interviews <- function(min_length = NULL, bin_width = 25) {
   iv
 }
 
-test_that("BINCOV-01 (#311): est_compliance() matches an independent svyratio() SE", {
+# The season-scale reference (GH #696). Each stratum's measured share is
+# scaled onto that stratum's season harvest, T_h = E_h * Y_h / X_h, with Y_h
+# and X_h the complete trips' harvest and effort. A ratio of bin totals is then
+#   sum_h T_h * num_h / den_h  /  sum_h T_h * den_h / den_h.
+# The interview part's SE comes from survey::svycontrast() -- symbolic
+# derivatives of that expression over one svytotal() of the per-stratum
+# columns -- and the effort part from each stratum's effort SE, the counts
+# being a separate sample. No tidycreel composition code is used.
+season_ratio_reference <- function(iv, num) {
+  d <- add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
+  eff <- suppressWarnings(suppressMessages(estimate_effort(d, by = day_type)))$estimates # nolint: object_usage_linter
+  rated <- iv$trip_status == "complete" & !is.na(iv$hours_fished) & iv$hours_fished > 0
+  for (h in c("weekday", "weekend")) {
+    k <- iv$day_type == h
+    iv[[paste0("num_", h)]] <- iv[[num]] * k
+    iv[[paste0("den_", h)]] <- iv$alltot * k
+    iv[[paste0("y_", h)]] <- ifelse(rated & k, iv$catch_kept, 0)
+    iv[[paste0("x_", h)]] <- ifelse(rated & k, iv$hours_fished, 0)
+  }
+  svy <- suppressWarnings(survey::svydesign(ids = ~date, strata = ~day_type, nest = TRUE, data = iv))
+  tot <- survey::svytotal(
+    ~ num_weekday + den_weekday + y_weekday + x_weekday +
+      num_weekend + den_weekend + y_weekend + x_weekend,
+    svy
+  )
+  e <- stats::setNames(eff$estimate, eff$day_type)
+  se_e <- stats::setNames(eff$se, eff$day_type)
+  expr <- substitute(
+    (E1 * y_weekday / x_weekday * num_weekday / den_weekday +
+       E2 * y_weekend / x_weekend * num_weekend / den_weekend) /
+      (E1 * y_weekday / x_weekday + E2 * y_weekend / x_weekend),
+    list(E1 = e[["weekday"]], E2 = e[["weekend"]])
+  )
+  con <- survey::svycontrast(tot, expr)
+  th <- stats::coef(tot)
+  t_h <- c(
+    e[["weekday"]] * th[["y_weekday"]] / th[["x_weekday"]],
+    e[["weekend"]] * th[["y_weekend"]] / th[["x_weekend"]]
+  )
+  p_h <- c(th[["num_weekday"]] / th[["den_weekday"]], th[["num_weekend"]] / th[["den_weekend"]])
+  est <- sum(t_h * p_h) / sum(t_h)
+  # d est / d E_h = (T_h / E_h) (p_h - est) / sum T
+  g_e <- (t_h / e[c("weekday", "weekend")]) * (p_h - est) / sum(t_h)
+  list(
+    estimate = est,
+    contrast = as.numeric(stats::coef(con)),
+    se = sqrt(as.numeric(survey::SE(con))^2 + sum(g_e^2 * se_e[c("weekday", "weekend")]^2))
+  )
+}
+
+test_that("BINCOV-01 (#311, #696): est_compliance() matches an independent season-scale reference", {
   skip_if_not_installed("survey")
   min_length <- 356
 
   iv <- reference_interviews(min_length = min_length)
-  # Clustered on the interview day, as every interview survey is since #661:
-  # fish measured on one day share its conditions.
-  svy <- suppressWarnings(survey::svydesign(ids = ~date, strata = ~day_type, nest = TRUE, data = iv))
-  ref <- survey::svyratio(~legal, ~alltot, svy)
+  iv$legal_n <- iv$legal
+  ref <- season_ratio_reference(iv, "legal_n")
+  # The base-R point estimate and svycontrast() agree before either is used.
+  expect_equal(ref$contrast, ref$estimate, tolerance = 1e-10)
 
   pkg <- suppressWarnings(suppressMessages(
     est_compliance(ld_for_covariance(), min_length = min_length)
   ))
 
-  # The proportion is invariant to the two-phase rescale -- every bin is
-  # multiplied by the same factor, which cancels in a ratio of bins -- so the
-  # measured-basis reference is the right comparison for both the estimate and
-  # its standard error.
-  expect_equal(pkg$compliance_prop, as.numeric(coef(ref)), tolerance = 1e-8)
-
-  # This is the assertion the defect fails. Under the interview-level design
-  # the package reported 0.1422436 against the reference's 0.2093703 -- 32%
-  # too small, on a proportion that is compared against a legal size limit.
-  # Clustered on the day (#661) the reference is 0.1290053.
-  expect_equal(pkg$compliance_se, as.numeric(survey::SE(ref)), tolerance = 1e-8)
+  # The proportion is no longer the interview-weighted one: each stratum
+  # counts by its season harvest, not by how heavily it was interviewed.
+  expect_equal(pkg$compliance_prop, ref$estimate, tolerance = 1e-8)
+  # And the SE carries the bins' full covariance (#311) and the effort term.
+  # The interview-weighted reference was 0.1290053 before #696.
+  expect_equal(pkg$compliance_se, ref$se, tolerance = 1e-8)
 })
 
-test_that("BINCOV-02 (#311): est_mean_length() matches an independent svyratio() SE", {
+test_that("BINCOV-02 (#311, #696): est_mean_length() matches an independent season-scale reference", {
   skip_if_not_installed("survey")
 
   iv <- reference_interviews()
-  # Clustered on the interview day, as every interview survey is since #661:
-  # fish measured on one day share its conditions.
-  svy <- suppressWarnings(survey::svydesign(ids = ~date, strata = ~day_type, nest = TRUE, data = iv))
-  ref <- survey::svyratio(~lensum, ~alltot, svy)
+  ref <- season_ratio_reference(iv, "lensum")
+  expect_equal(ref$contrast, ref$estimate, tolerance = 1e-10)
 
   pkg <- suppressWarnings(suppressMessages(
     est_mean_length(ld_for_covariance())
   ))
 
-  # Same scale-invariance argument as BINCOV-01: mean length is a ratio of bin
-  # totals, so the rescale factor cancels.
-  expect_equal(pkg$mean_length, as.numeric(coef(ref)), tolerance = 1e-8)
-  expect_equal(pkg$mean_length_se, as.numeric(survey::SE(ref)), tolerance = 1e-8)
+  expect_equal(pkg$mean_length, ref$estimate, tolerance = 1e-8)
+  expect_equal(pkg$mean_length_se, ref$se, tolerance = 1e-8)
 })
 
 test_that("BINCOV-03 (#311): the off-diagonal terms actually move the answer", {

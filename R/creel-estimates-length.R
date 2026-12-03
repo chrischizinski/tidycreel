@@ -249,6 +249,8 @@ est_length_distribution <- function(
   uid_col <- design$lengths_interview_uid_col
   measured_total <- 0
   reported_total <- 0
+  left_out <- numeric(0)
+  unmeasured_by_group <- numeric(0)
 
   if (length(by_vars) == 0L) {
     group_indices <- list(seq_len(nrow(records)))
@@ -344,23 +346,27 @@ est_length_distribution <- function(
         class = "creel_error_no_rescale_total"
       )
     }
-    interviews_aug$.group_total <- group_total
-
-    temp_design <- rebuild_interview_survey(design, interviews_aug) # nolint: object_usage_linter
-    svy_design <- get_variance_design(temp_design$interview_survey, variance) # nolint: object_usage_linter
-    bin_formula <- stats::reformulate(c(bin_lookup$bin_col, ".group_total"))
-    svy_result <- wrap_survey_call(survey::svytotal(bin_formula, svy_design)) # nolint: object_usage_linter
-
-    all_est <- as.numeric(stats::coef(svy_result))
-    v_all <- as.matrix(stats::vcov(svy_result))
-    n_bins <- length(bin_lookup$bin_col)
-    measured <- all_est[seq_len(n_bins)]
-    reported <- all_est[n_bins + 1L]
-
-    measured_total <- measured_total + sum(measured)
-    reported_total <- reported_total + reported
-
-    rescaled <- two_phase_rescale(measured, reported, v_all) # nolint: object_usage_linter
+    # Each stratum's composition is scaled onto that stratum's season catch
+    # and the strata summed (GH #696), not the pooled interviews onto the
+    # interviewed catch (GH #310), which weighted each stratum by how heavily
+    # it was interviewed.
+    rescaled <- season_rescale( # nolint: object_usage_linter
+      design, interviews_aug, bin_lookup$bin_col, group_total,
+      variance = variance, what = "Length", error_call = rlang::caller_env()
+    )
+    measured_total <- measured_total + rescaled$measured
+    reported_total <- reported_total + rescaled$reported
+    unmeasured_by_group[[
+      if (length(by_vars) > 0L) group_key(group_values[[i]], by_vars) else ".all" # nolint: object_usage_linter
+    ]] <- sum(rescaled$unmeasured)
+    if (length(rescaled$unmeasured) > 0L) {
+      prefix <- if (length(by_vars) > 0L) {
+        paste0(paste(vapply(by_vars, function(v) as.character(group_values[[i]][[v]][1]), ""), collapse = " / "), ": ")
+      } else {
+        ""
+      }
+      left_out <- c(left_out, stats::setNames(rescaled$unmeasured, paste0(prefix, names(rescaled$unmeasured))))
+    }
     estimates <- rescaled$estimate
     ses <- rescaled$se
     # Labelled by bin, not by position. Every consumer aligns its weight vector
@@ -433,6 +439,7 @@ est_length_distribution <- function(
   rownames(result) <- NULL
 
   warn_two_phase_rescale(measured_total, reported_total, "Length") # nolint: object_usage_linter
+  warn_unmeasured_strata(left_out, reported_total, "Length", type) # nolint: object_usage_linter
 
   class(result) <- c("creel_length_distribution", "data.frame")
   attr(result, "method") <- "length-distribution"
@@ -446,6 +453,10 @@ est_length_distribution <- function(
   # function aborts above when no reported total is available.
   attr(result, "measured_total") <- measured_total
   attr(result, "reported_total") <- reported_total
+  # Season catch of strata that caught the group but measured none of it,
+  # left out of `estimate` (GH #696): one value per group, keyed as
+  # `bin_vcov` is, 0 when none was.
+  attr(result, "unmeasured_total") <- unmeasured_by_group
   # The bins' full covariance, one matrix per reported group, keyed by the same
   # group key the consumers build. `svytotal()` estimates it and
   # `two_phase_rescale()` propagates it; before GH #311 it died here, and every

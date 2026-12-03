@@ -9,7 +9,7 @@ make_ld_grouped <- function() {
   data(example_catch, package = "tidycreel")
 
   d <- suppressWarnings(
-    creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+    add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
   )
   d <- suppressWarnings(add_interviews(
     d,
@@ -52,7 +52,7 @@ make_ld_ungrouped <- function() {
   data(example_catch, package = "tidycreel")
 
   d <- suppressWarnings(
-    creel_design(example_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+    add_rate_counts(creel_design(example_calendar, date = date, strata = day_type)) # nolint: object_usage_linter
   )
   d <- suppressWarnings(add_interviews(
     d,

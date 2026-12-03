@@ -48,3 +48,32 @@ species_reported_vector <- function(design, species, type) {
     sum(as.numeric(typed[[design$catch_count_col]]))
   }, numeric(1))
 }
+
+# The season total of a per-interview count `vec` (GH #696): each stratum's
+# effort times its complete-trip ratio of means, summed. Computed here by hand
+# from estimate_effort() and the interview columns, not through the package's
+# composition code, so a composition test compares against an independent
+# figure. Strata with no rated interviews contribute nothing.
+season_catch_total <- function(design, vec) {
+  strata <- design$strata_cols
+  eff <- suppressWarnings(suppressMessages(
+    estimate_effort(design, by = dplyr::all_of(strata)) # nolint: object_usage_linter
+  ))$estimates
+  e_key <- do.call(paste, c(lapply(strata, function(s) as.character(eff[[s]])), sep = "\x1f"))
+  iv <- design$interviews
+  x <- iv[[design$angler_effort_col]]
+  rated <- !is.na(x) & x > 0
+  if (!is.null(design$trip_status_col)) rated <- rated & iv[[design$trip_status_col]] %in% "complete"
+  h <- do.call(paste, c(lapply(strata, function(s) as.character(iv[[s]])), sep = "\x1f"))
+  sum(vapply(unique(h[rated]), function(k) {
+    i <- rated & h == k
+    eff$estimate[match(k, e_key)] * sum(as.numeric(vec)[i]) / sum(x[i])
+  }, numeric(1)))
+}
+
+# What a composition accounts for (GH #696): its estimates, for the rows
+# selected, plus the season catch of that group's strata that measured no
+# fish and were left out. Equals season_catch_total() of the group's count.
+composition_covered <- function(result, rows = TRUE, key = ".all") {
+  sum(result[["estimate"]][rows]) + attr(result, "unmeasured_total")[[key]]
+}
