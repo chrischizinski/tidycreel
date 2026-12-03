@@ -1525,6 +1525,22 @@ estimate_effort <- function(
 #'   Survey Methods and Their Applications in Fisheries Management}. American
 #'   Fisheries Society Special Publication 25.
 #'
+#'   Lohr, S. L. (2022). \emph{Sampling: Design and Analysis}, 3rd ed. CRC
+#'   Press, Boca Raton, FL.
+#'
+#' @section Rates within a day:
+#' Within a stratum, every interview has the same weight. The rate is a ratio
+#' of the stratum's totals only if the interviews are self-weighting within
+#' the day: every angler present is interviewed, or the number of interviews
+#' on a day is proportional to the anglers fishing it. A fixed number of
+#' interviews a day counts a busy day no more than a quiet one, and if the
+#' rate also differs between busy and quiet days the rate is biased (Lohr
+#' 2022, sec. 7.2.2; GH #698). Either condition alone gives about no bias.
+#' The same holds for a mean of ratios, whose interviews are weighted equally
+#' too. [check_interview_weighting()] compares interviews with counts day by
+#' day and flags strata where this matters for the complete-trip ratio of
+#' means; it does not compute the mean-of-ratios rate.
+#'
 #' @section Package Options:
 #' \strong{Complete Trip Percentage Threshold:}
 #' The package option \code{tidycreel.min_complete_pct} controls the threshold
@@ -2615,6 +2631,7 @@ estimate_catch_rate <- function(
 #'   "all"} remains available to include incomplete-trip interviews.
 #'
 #' @inheritSection estimate_catch_rate Rates across strata
+#' @inheritSection estimate_catch_rate Rates within a day
 #'
 #' @return A creel_estimates S3 object (list) with components: estimates
 #'   (tibble with estimate, se, ci_lower, ci_upper, n columns, plus grouping
@@ -3190,6 +3207,7 @@ estimate_harvest_rate <- function(
 #'   incomplete-trip interviews.
 #'
 #' @inheritSection estimate_catch_rate Rates across strata
+#' @inheritSection estimate_catch_rate Rates within a day
 #'
 #' @return A creel_estimates S3 object whose method is
 #'   \code{"ratio-of-means-rpue"}, \code{"mean-of-ratios-rpue"} or

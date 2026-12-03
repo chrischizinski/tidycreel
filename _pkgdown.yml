@@ -149,6 +149,7 @@ reference:
       - validate_design
       - check_completeness
       - check_interview_coverage
+      - check_interview_weighting
       - compare_variance
       - adjust_nonresponse
       - validate_creel_data
