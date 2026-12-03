@@ -1,0 +1,91 @@
+# GH #698: every interview in a stratum gets the same weight, so the rate is a
+# ratio of totals only if interviews are self-weighting within the day. A fixed
+# number of interviews a day, with lower rates on crowded days, biases it.
+
+# One stratum, `n_days` sampled days with 10-150 trips each. Busy days (> 80
+# trips) fish at 0.2 fish/hour, quiet days at 0.6. `per_day` gives each day's
+# number of interviews from its trips.
+weighting_season <- function(per_day, n_days = 15L, busy_rate = 0.2) {
+  trips <- sample(10:150, n_days, replace = TRUE)
+  cal <- data.frame(date = as.Date("2024-05-01") + seq_len(n_days) - 1L, day_type = "all")
+  counts <- data.frame(date = cal$date, day_type = "all", anglers = trips)
+  m <- per_day(trips)
+  rate <- ifelse(trips > 80, busy_rate, 0.6)
+  iv <- data.frame(
+    date = rep(cal$date, m),
+    hours_fished = round(stats::runif(sum(m), 1, 5), 2)
+  )
+  iv$catch_total <- stats::rpois(nrow(iv), rep(rate, m) * iv$hours_fished)
+  iv$trip_status <- "complete"
+  d <- creel_design(cal, date = date, strata = day_type) # nolint: object_usage_linter
+  d <- suppressWarnings(suppressMessages(add_counts(d, counts))) # nolint: object_usage_linter
+  suppressWarnings(suppressMessages(add_interviews( # nolint: object_usage_linter
+    d, iv,
+    catch = catch_total, effort = hours_fished, trip_status = trip_status
+  )))
+}
+
+test_that("fixed interviews a day with a crowding-related rate are flagged (GH #698)", {
+  withr::local_seed(6981)
+  d <- weighting_season(function(trips) rep(10L, length(trips)))
+  expect_warning(
+    res <- check_interview_weighting(d),
+    class = "creel_warning_interview_weighting"
+  )
+  expect_true(res$flagged)
+  expect_gt(res$cv_fraction, 0.5)
+  # Busy days are under-interviewed and fish worse, so the equal-weight rate
+  # is too high.
+  expect_gt(res$relative_difference, 0.1)
+})
+
+test_that("interviews proportional to anglers are not flagged (GH #698)", {
+  withr::local_seed(6982)
+  d <- weighting_season(function(trips) pmax(1L, round(trips / 8)))
+  expect_no_warning(res <- check_interview_weighting(d))
+  expect_false(res$flagged)
+  expect_lt(res$cv_fraction, 0.5)
+})
+
+test_that("uneven interviews without a crowding effect are not flagged (GH #698)", {
+  # Either condition alone gives about no bias: the rate is the same every day.
+  withr::local_seed(6983)
+  d <- weighting_season(function(trips) rep(10L, length(trips)), busy_rate = 0.6)
+  expect_no_warning(res <- check_interview_weighting(d))
+  expect_false(res$flagged)
+  expect_gt(res$cv_fraction, 0.5)
+})
+
+test_that("the two rates are computed as documented", {
+  withr::local_seed(6984)
+  d <- weighting_season(function(trips) rep(10L, length(trips)))
+  res <- check_interview_weighting(d, warn = FALSE)
+  iv <- d$interviews
+  by_day <- split(iv, as.character(iv$date))
+  cs <- vapply(by_day, function(x) sum(x$catch_total), numeric(1))
+  es <- vapply(by_day, function(x) sum(x$hours_fished), numeric(1))
+  m <- vapply(by_day, nrow, integer(1))
+  big_m <- d$counts$anglers[match(names(by_day), as.character(d$counts$date))]
+  expect_equal(res$rate, sum(cs) / sum(es))
+  expect_equal(res$rate_weighted, sum(big_m / m * cs) / sum(big_m / m * es))
+  expect_identical(res$n_days, 15L)
+  expect_identical(res$n_interviews, 150L)
+})
+
+test_that("days with interviews but no counts are left out and counted", {
+  withr::local_seed(6985)
+  d <- weighting_season(function(trips) rep(10L, length(trips)))
+  d$counts <- d$counts[-(1:3), , drop = FALSE]
+  res <- check_interview_weighting(d, warn = FALSE)
+  expect_identical(res$n_days, 12L)
+  expect_identical(res$n_days_uncounted, 3L)
+})
+
+test_that("check_interview_weighting() refuses a design it cannot check", {
+  expect_error(check_interview_weighting(list()), class = "creel_error")
+  cal <- data.frame(date = as.Date("2024-05-01") + 0:3, day_type = "all")
+  expect_error(
+    check_interview_weighting(creel_design(cal, date = date, strata = day_type)),
+    class = "creel_error"
+  )
+})
