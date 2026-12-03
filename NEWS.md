@@ -10,6 +10,31 @@
 
 ## Breaking changes
 
+* `est_length_distribution()` and `est_age_distribution()` describe the
+  season's catch, stratum by stratum (#696). Each stratum's measured
+  composition is scaled onto that stratum's season catch (its effort times its
+  complete-trip ratio-of-means rate), and the strata are summed. They scaled
+  the pooled interviews onto the interviewed catch, which weighted each
+  stratum by how heavily it was interviewed rather than by how much it was
+  fished: on a simulated season with weekdays interviewed four times as
+  heavily as they were fished, the mean length was 325 mm against a true
+  400 mm, and 399.9 mm now. What changes:
+  - `estimate`, `se` and the intervals are season totals. They sum to
+    `estimate_total_*()` with `estimator = "ratio-of-means"` and
+    `use_trips = "complete"`, and the SEs carry each stratum's effort
+    variance. `est_mean_length()`, `est_mean_age()`, `est_compliance()` and
+    `est_biomass()` follow: their means, proportions and biomass are now
+    weighted by each stratum's catch.
+  - The design needs counts (`add_counts()`). Without them, or when a
+    stratum's effort or rate cannot be estimated, the call is refused with
+    `creel_error_composition_needs_total`.
+  - A stratum that caught the group but measured (or aged) none of it is left
+    out, with a warning (`creel_warning_composition_unmeasured_strata`)
+    naming the strata and the share of the catch left out;
+    `attr(x, "unmeasured_total")` gives it per group. The distribution then
+    sums to less than the season catch, and harvest plus release sums to
+    catch only once the left-out catch is added back.
+
 * `standardize_species()` no longer files one taxon's catch under another
   (#726). Saugeye and tiger muskellunge were aliases of walleye and
   muskellunge, which inflated the parent species' totals and left the
