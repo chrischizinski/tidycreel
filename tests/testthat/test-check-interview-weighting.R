@@ -37,6 +37,13 @@ test_that("fixed interviews a day with a crowding-related rate are flagged (GH #
   # Busy days are under-interviewed and fish worse, so the equal-weight rate
   # is too high.
   expect_gt(res$relative_difference, 0.1)
+  # Both conditions are needed: with the evenness threshold above the
+  # stratum's CV, the same difference is not flagged.
+  res2 <- check_interview_weighting(d, cv_threshold = res$cv_fraction + 0.1, warn = FALSE)
+  expect_false(res2$flagged)
+  # And with the SE threshold above the difference, neither.
+  z <- abs(res$rate - res$rate_weighted) / res$difference_se
+  expect_false(check_interview_weighting(d, z_threshold = z + 0.1, warn = FALSE)$flagged)
 })
 
 test_that("interviews proportional to anglers are not flagged (GH #698)", {
