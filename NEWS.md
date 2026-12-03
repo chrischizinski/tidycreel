@@ -24,6 +24,19 @@
   * The `CAS` row, caspian tern, is removed: it is a bird.
   * Data carrying `CHN` or `CAS` as codes can keep them through
     `custom_codes`.
+  * Aliases that also name another species are removed (#736):
+    `"rockfish"` (striped bass; also the Pacific rockfishes), `"sheepshead"`
+    (freshwater drum; also the marine sheepshead), `"tullibee"` (cisco, not
+    lake whitefish), `"silver perch"` (not white perch), and the bare
+    `"drum"`, `"whitefish"` and `"spotted"`. They return `NA` and warn; map
+    them with `custom_codes` where they mean the freshwater species.
+  * The `BAS` row, a bare `"bass"`, is removed: it is a group label, like
+    `"pike"` and `"salmon"`, and now returns `NA` and warns. So does the
+    genus `"oncorhynchus"`, which was an alias of `PAC` (Pacific salmon) but
+    also holds rainbow and cutthroat trout.
+  * Bigmouth and smallmouth buffalo have their own codes, `BIB` and `SAB`.
+    They were aliases of the group code `BUF`, which stays for records not
+    taken to species, as `PAC` does for Pacific salmon.
 
 * `summarize_cws_rates()`, `summarize_hws_rates()`, `summarize_rws_rates()`
   and `summarize_successful_parties()` refuse a recorded `species_sought`

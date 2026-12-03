@@ -60,15 +60,31 @@ listing the unrecognised inputs.
 
 Names that describe a group rather than one species (\code{"shad"},
 \code{"sunfish"}, \code{"bream"}, \code{"perch"}, \code{"salmon"},
-\code{"pike"}, \code{"crappie"}, \code{"catfish"}, \code{"hybrid"}) are deliberately not
+\code{"pike"}, \code{"crappie"}, \code{"catfish"}, \code{"bass"}, \code{"drum"},
+\code{"whitefish"}, \code{"spotted"}, \code{"hybrid"}) are deliberately not
 mapped to any one species, because doing so would silently move one
 species' catch into another's total.  They come back \code{NA} with a warning;
 assign them a pooled code with \code{custom_codes} (e.g.
 \code{c("Sunfish" = "SUN-POOL")}).  Likewise \code{"blue channel"} is
 not matched, since it may mean a blue or a channel catfish, nor are
-names shared by species outside the table: \code{"specks"} and
-\code{"speckled trout"} (black crappie, brook trout, spotted seatrout) and
-\code{"pike-perch"} (usually zander, not walleye).
+names shared by species outside the table: \code{"specks"} or
+\code{"speckled trout"} (black crappie, brook trout, spotted seatrout),
+\code{"pike-perch"} (usually zander, not walleye), \code{"rockfish"}
+(striped bass in Chesapeake Bay, but also the Pacific \emph{Sebastes}),
+\code{"sheepshead"} (freshwater drum, but also the marine sheepshead),
+\code{"tullibee"} (cisco, not lake whitefish) and \code{"silver perch"}
+(a marine drum, not white perch).
+
+\strong{Two group codes are kept on purpose}
+
+\code{"buffalo"} (\code{"BUF"}) and \code{"pacific salmon"}
+(\code{"PAC"}) are codes for a group, for records not taken to species.
+They match only those names, and the genus \code{"oncorhynchus"}, which
+also holds rainbow and cutthroat trout, is not matched. Bigmouth buffalo
+(\code{"BIB"}) and smallmouth buffalo (\code{"SAB"}) have their own rows,
+as do chinook, coho and sockeye salmon, so a record taken to one of those
+species is never pooled. Pink and chum salmon are not in the table; map
+them with \code{custom_codes}.
 
 \strong{Hybrids are not their parents}
 

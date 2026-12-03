@@ -33,7 +33,6 @@
     "WHB",
     "STR",
     "HYB",
-    "BAS",
     "CRK",
     "BKT",
     "LAT",
@@ -48,7 +47,9 @@
     "AMS",
     "HSD",
     "SGE",
-    "TIM"
+    "TIM",
+    "BIB",
+    "SAB"
   ),
   common_name = c(
     "walleye",
@@ -79,7 +80,6 @@
     "white bass",
     "shovelnose sturgeon",
     "hybrid striped bass",
-    "bass",
     "creek chub",
     "brook trout",
     "lake whitefish",
@@ -94,7 +94,9 @@
     "american shad",
     "hickory shad",
     "saugeye",
-    "tiger muskellunge"
+    "tiger muskellunge",
+    "bigmouth buffalo",
+    "smallmouth buffalo"
   ),
   aliases = c(
     "yellow pike",
@@ -111,36 +113,37 @@
     "silver salmon;coho",
     "red salmon;kokanee",
     "atlantic",
-    "pacific salmon;oncorhynchus",
-    "silver perch;white perch",
+    "pacific salmon",
+    "white perch",
     "sauger;sand pike",
     "flathead;shovelhead;mudcat",
     "channel cat",
-    "bigmouth buffalo;smallmouth buffalo",
+    "buffalo",
     "carp;german carp;mirror carp",
     "gizzard;gizzard shad",
     "white crappie",
-    "spotted;ky bass;kentucky bass",
-    "striper;rockfish;striped bass",
+    "ky bass;kentucky bass",
+    "striper;striped bass",
     "white bass;sand bass",
     "shovelnose",
     "sunshine bass;palmetto bass",
-    "bass",
     "creek",
     "brook;squaretail;bkt",
-    "whitefish;lake whitefish;tullibee",
+    "lake whitefish",
     "grayling",
     "mountain whitefish;rocky mountain whitefish",
     "emerald",
     "golden shiner",
     "black crappie",
     "redear;shellcracker;stumpknocker",
-    "drum;sheepshead;grunter;thunder pumper",
+    "grunter;thunder pumper",
     "blue cat;blue catfish",
     "white shad;american shad",
     "hickory;tailor shad;hickory shad",
     "saugeye",
-    "tiger muskie;tiger musky"
+    "tiger muskie;tiger musky",
+    "bigmouth buffalo",
+    "smallmouth buffalo"
   ),
   stringsAsFactors = FALSE
 )
@@ -186,15 +189,31 @@
 #'
 #' Names that describe a group rather than one species (\code{"shad"},
 #' \code{"sunfish"}, \code{"bream"}, \code{"perch"}, \code{"salmon"},
-#' \code{"pike"}, \code{"crappie"}, \code{"catfish"}, \code{"hybrid"}) are deliberately not
+#' \code{"pike"}, \code{"crappie"}, \code{"catfish"}, \code{"bass"}, \code{"drum"},
+#' \code{"whitefish"}, \code{"spotted"}, \code{"hybrid"}) are deliberately not
 #' mapped to any one species, because doing so would silently move one
 #' species' catch into another's total.  They come back `NA` with a warning;
 #' assign them a pooled code with `custom_codes` (e.g.
 #' \code{c("Sunfish" = "SUN-POOL")}).  Likewise \code{"blue channel"} is
 #' not matched, since it may mean a blue or a channel catfish, nor are
-#' names shared by species outside the table: \code{"specks"} and
-#' \code{"speckled trout"} (black crappie, brook trout, spotted seatrout) and
-#' \code{"pike-perch"} (usually zander, not walleye).
+#' names shared by species outside the table: \code{"specks"} or
+#' \code{"speckled trout"} (black crappie, brook trout, spotted seatrout),
+#' \code{"pike-perch"} (usually zander, not walleye), \code{"rockfish"}
+#' (striped bass in Chesapeake Bay, but also the Pacific \emph{Sebastes}),
+#' \code{"sheepshead"} (freshwater drum, but also the marine sheepshead),
+#' \code{"tullibee"} (cisco, not lake whitefish) and \code{"silver perch"}
+#' (a marine drum, not white perch).
+#'
+#' **Two group codes are kept on purpose**
+#'
+#' \code{"buffalo"} (\code{"BUF"}) and \code{"pacific salmon"}
+#' (\code{"PAC"}) are codes for a group, for records not taken to species.
+#' They match only those names, and the genus \code{"oncorhynchus"}, which
+#' also holds rainbow and cutthroat trout, is not matched. Bigmouth buffalo
+#' (\code{"BIB"}) and smallmouth buffalo (\code{"SAB"}) have their own rows,
+#' as do chinook, coho and sockeye salmon, so a record taken to one of those
+#' species is never pooled. Pink and chum salmon are not in the table; map
+#' them with `custom_codes`.
 #'
 #' **Hybrids are not their parents**
 #'
