@@ -65,16 +65,15 @@ about as many interviews per day over more or fewer days. Taking more
 interviews on the same days buys less than the plan says.
 }
 \examples{
-design <- creel_design(example_calendar, date = date, strata = day_type)
-design <- add_counts(design, example_counts)
-design <- add_interviews(design, example_interviews,
+design <- creel_design(example_season_calendar, date = date, strata = day_type)
+design <- add_interviews(design, example_season_interviews,
   catch = catch_total, effort = hours_fished, trip_status = trip_status
 )
-# A pilot this small (17 complete trips) warns; a real pilot has more.
-pilot <- suppressWarnings(creel_deff_cpue(design))
+pilot <- creel_deff_cpue(design)
 pilot
-creel_n_cpue(pilot$cv_catch, pilot$cv_effort, pilot$rho,
-  cv_target = 0.20, deff = pilot$deff
+# Interviews needed for a weekday CV of 0.20.
+creel_n_cpue(pilot$cv_catch[1], pilot$cv_effort[1], pilot$rho[1],
+  cv_target = 0.20, deff = pilot$deff[1]
 )
 }
 \references{
