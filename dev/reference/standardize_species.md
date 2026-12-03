@@ -74,14 +74,28 @@ matched by neither `custom_codes` nor the built-in table receive
 
 Names that describe a group rather than one species (`"shad"`,
 `"sunfish"`, `"bream"`, `"perch"`, `"salmon"`, `"pike"`, `"crappie"`,
-`"catfish"`, `"hybrid"`) are deliberately not mapped to any one species,
-because doing so would silently move one species' catch into another's
-total. They come back `NA` with a warning; assign them a pooled code
-with `custom_codes` (e.g. `c("Sunfish" = "SUN-POOL")`). Likewise
-`"blue channel"` is not matched, since it may mean a blue or a channel
-catfish, nor are names shared by species outside the table: `"specks"`
-and `"speckled trout"` (black crappie, brook trout, spotted seatrout)
-and `"pike-perch"` (usually zander, not walleye).
+`"catfish"`, `"bass"`, `"drum"`, `"whitefish"`, `"spotted"`, `"hybrid"`)
+are deliberately not mapped to any one species, because doing so would
+silently move one species' catch into another's total. They come back
+`NA` with a warning; assign them a pooled code with `custom_codes` (e.g.
+`c("Sunfish" = "SUN-POOL")`). Likewise `"blue channel"` is not matched,
+since it may mean a blue or a channel catfish, nor are names shared by
+species outside the table: `"specks"` or `"speckled trout"` (black
+crappie, brook trout, spotted seatrout), `"pike-perch"` (usually zander,
+not walleye), `"rockfish"` (striped bass in Chesapeake Bay, but also the
+Pacific *Sebastes*), `"sheepshead"` (freshwater drum, but also the
+marine sheepshead), `"tullibee"` (cisco, not lake whitefish) and
+`"silver perch"` (a marine drum, not white perch).
+
+**Two group codes are kept on purpose**
+
+`"buffalo"` (`"BUF"`) and `"pacific salmon"` (`"PAC"`) are codes for a
+group, for records not taken to species. They match only those names,
+and the genus `"oncorhynchus"`, which also holds rainbow and cutthroat
+trout, is not matched. Bigmouth buffalo (`"BIB"`) and smallmouth buffalo
+(`"SAB"`) have their own rows, as do chinook, coho and sockeye salmon,
+so a record taken to one of those species is never pooled. Pink and chum
+salmon are not in the table; map them with `custom_codes`.
 
 **Hybrids are not their parents**
 

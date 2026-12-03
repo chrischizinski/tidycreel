@@ -164,15 +164,29 @@ Rows matched by neither <code>custom_codes</code> nor the built-in table receive
     <p><strong>Group labels are not matched</strong></p>
 <p>Names that describe a group rather than one species (<code>"shad"</code>,
 <code>"sunfish"</code>, <code>"bream"</code>, <code>"perch"</code>, <code>"salmon"</code>,
-<code>"pike"</code>, <code>"crappie"</code>, <code>"catfish"</code>, <code>"hybrid"</code>) are deliberately not
+<code>"pike"</code>, <code>"crappie"</code>, <code>"catfish"</code>, <code>"bass"</code>, <code>"drum"</code>,
+<code>"whitefish"</code>, <code>"spotted"</code>, <code>"hybrid"</code>) are deliberately not
 mapped to any one species, because doing so would silently move one
 species' catch into another's total.  They come back <code>NA</code> with a warning;
 assign them a pooled code with <code>custom_codes</code> (e.g.
 <code>c("Sunfish" = "SUN-POOL")</code>).  Likewise <code>"blue channel"</code> is
 not matched, since it may mean a blue or a channel catfish, nor are
-names shared by species outside the table: <code>"specks"</code> and
-<code>"speckled trout"</code> (black crappie, brook trout, spotted seatrout) and
-<code>"pike-perch"</code> (usually zander, not walleye).</p>
+names shared by species outside the table: <code>"specks"</code> or
+<code>"speckled trout"</code> (black crappie, brook trout, spotted seatrout),
+<code>"pike-perch"</code> (usually zander, not walleye), <code>"rockfish"</code>
+(striped bass in Chesapeake Bay, but also the Pacific <em>Sebastes</em>),
+<code>"sheepshead"</code> (freshwater drum, but also the marine sheepshead),
+<code>"tullibee"</code> (cisco, not lake whitefish) and <code>"silver perch"</code>
+(a marine drum, not white perch).</p>
+<p><strong>Two group codes are kept on purpose</strong></p>
+<p><code>"buffalo"</code> (<code>"BUF"</code>) and <code>"pacific salmon"</code>
+(<code>"PAC"</code>) are codes for a group, for records not taken to species.
+They match only those names, and the genus <code>"oncorhynchus"</code>, which
+also holds rainbow and cutthroat trout, is not matched. Bigmouth buffalo
+(<code>"BIB"</code>) and smallmouth buffalo (<code>"SAB"</code>) have their own rows,
+as do chinook, coho and sockeye salmon, so a record taken to one of those
+species is never pooled. Pink and chum salmon are not in the table; map
+them with <code>custom_codes</code>.</p>
 <p><strong>Hybrids are not their parents</strong></p>
 <p>Saugeye (<code>"SGE"</code>), tiger muskellunge (<code>"TIM"</code>) and hybrid
 striped bass (<code>"HYB"</code>) have their own rows. Folding a hybrid into a
