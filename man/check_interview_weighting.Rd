@@ -25,17 +25,19 @@ before a stratum is flagged. Default \code{2}.}
 \item{warn}{Logical. Warn when any stratum is flagged. Default \code{TRUE}.}
 }
 \value{
-A data frame with one row per stratum:
+A data frame with one row per stratum that has usable interviews:
 \describe{
 \item{strata columns}{The stratum.}
 \item{\code{n_days}}{Days with both interviews and counts.}
-\item{\code{n_days_uncounted}}{Days with interviews but no counts.}
+\item{\code{n_days_uncounted}}{Days with interviews but no count, or a count
+of zero.}
 \item{\code{n_interviews}}{Interviews on the compared days.}
 \item{\code{cv_fraction}}{CV of the interview fraction across those days.}
 \item{\code{rate}, \code{rate_se}}{The equal-weight catch rate and its SE.}
 \item{\code{rate_weighted}}{The rate with second-stage weights.}
 \item{\code{difference_se}}{SE of \code{rate - rate_weighted}.}
-\item{\code{relative_difference}}{\code{(rate - rate_weighted) / rate_weighted}.}
+\item{\code{relative_difference}}{\code{(rate - rate_weighted) / rate_weighted};
+\code{NA} when \code{rate_weighted} is zero.}
 \item{\code{flagged}}{\code{TRUE} when both conditions above hold.}
 }
 }
@@ -87,10 +89,12 @@ rates on crowded days (a bias of about 20 percent), 7 percent of seasons
 with ten interviews a day and the same rate every day, and none with
 interviews proportional to the anglers present.
 
-Interviews are those a catch rate uses: complete trips when the design
-records trip status, with a catch and a positive effort. Days with
-interviews but no counts cannot be compared and are counted in
-\code{n_days_uncounted}.
+The rate checked is the complete-trip ratio of means: interviews are
+complete trips when the design records trip status, with a catch and a
+positive effort. A mean-of-ratios rate, the default for roving designs, or
+one over all trips is a different estimator on a different sample, and this
+check says nothing direct about it. Days with interviews but no count, or a
+count of zero, give no weight and are counted in \code{n_days_uncounted}.
 }
 \examples{
 design <- creel_design(example_calendar, date = date, strata = day_type)

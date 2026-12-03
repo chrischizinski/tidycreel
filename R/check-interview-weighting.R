@@ -58,22 +58,26 @@
 #' with ten interviews a day and the same rate every day, and none with
 #' interviews proportional to the anglers present.
 #'
-#' Interviews are those a catch rate uses: complete trips when the design
-#' records trip status, with a catch and a positive effort. Days with
-#' interviews but no counts cannot be compared and are counted in
-#' `n_days_uncounted`.
+#' The rate checked is the complete-trip ratio of means: interviews are
+#' complete trips when the design records trip status, with a catch and a
+#' positive effort. A mean-of-ratios rate, the default for roving designs, or
+#' one over all trips is a different estimator on a different sample, and this
+#' check says nothing direct about it. Days with interviews but no count, or a
+#' count of zero, give no weight and are counted in `n_days_uncounted`.
 #'
-#' @return A data frame with one row per stratum:
+#' @return A data frame with one row per stratum that has usable interviews:
 #' \describe{
 #'   \item{strata columns}{The stratum.}
 #'   \item{`n_days`}{Days with both interviews and counts.}
-#'   \item{`n_days_uncounted`}{Days with interviews but no counts.}
+#'   \item{`n_days_uncounted`}{Days with interviews but no count, or a count
+#'     of zero.}
 #'   \item{`n_interviews`}{Interviews on the compared days.}
 #'   \item{`cv_fraction`}{CV of the interview fraction across those days.}
 #'   \item{`rate`, `rate_se`}{The equal-weight catch rate and its SE.}
 #'   \item{`rate_weighted`}{The rate with second-stage weights.}
 #'   \item{`difference_se`}{SE of `rate - rate_weighted`.}
-#'   \item{`relative_difference`}{`(rate - rate_weighted) / rate_weighted`.}
+#'   \item{`relative_difference`}{`(rate - rate_weighted) / rate_weighted`;
+#'     `NA` when `rate_weighted` is zero.}
 #'   \item{`flagged`}{`TRUE` when both conditions above hold.}
 #' }
 #'
@@ -119,18 +123,24 @@ check_interview_weighting <- function(design, cv_threshold = 0.5, z_threshold = 
   date_col <- design$date_col
   strata <- design$strata_cols %||% character(0)
 
-  # Each day's anglers present, by its mean count. Sections are counted
+  # Each day's anglers present, by its mean count, within its stratum: a
+  # calendar may hold several strata on one date. Sections are counted
   # separately, so a day's count is the sum of its sections' means.
   counts <- design$counts
   cnt <- counts[[design$count_col]]
   ok <- !is.na(cnt)
-  key_cols <- c(date_col, intersect(design$section_col %||% character(0), names(counts)))
+  count_strata <- intersect(strata, names(counts))
+  key_cols <- c(date_col, count_strata, intersect(design$section_col %||% character(0), names(counts)))
   per_unit <- stats::aggregate(
     list(count = cnt[ok]),
     by = lapply(counts[ok, key_cols, drop = FALSE], as.character),
     FUN = mean
   )
-  day_count <- tapply(per_unit$count, per_unit[[date_col]], sum)
+  unit_day <- per_unit[[date_col]]
+  if (length(count_strata) > 0L) {
+    unit_day <- paste(unit_day, group_key(per_unit, count_strata), sep = "\u001e") # nolint: object_usage_linter
+  }
+  day_count <- tapply(per_unit$count, unit_day, sum)
 
   # The interviews a catch rate uses.
   iv <- design$interviews
@@ -141,8 +151,20 @@ check_interview_weighting <- function(design, cv_threshold = 0.5, z_threshold = 
     keep <- keep & iv[[design$trip_status_col]] %in% "complete"
   }
   iv <- iv[keep, , drop = FALSE]
-  day <- as.character(iv[[date_col]])
+  if (nrow(iv) == 0L) {
+    creel_abort(c(
+      "{.arg design} has no interviews a catch rate uses.",
+      "i" = "Interviews need a catch, a positive effort and, when the design records \\
+             trip status, a complete trip."
+    ))
+  }
+  # The interviews' own date column (add_interviews(date_col =) may name it
+  # apart from the calendar's), matched to the count of the same stratum.
+  day <- as.character(iv[[interview_psu_col(design, iv)]]) # nolint: object_usage_linter
   h <- if (length(strata) > 0L) group_key(iv, strata) else rep("all", nrow(iv)) # nolint: object_usage_linter
+  if (length(count_strata) > 0L) {
+    day <- paste(day, group_key(iv, count_strata), sep = "\u001e") # nolint: object_usage_linter
+  }
 
   rows <- lapply(unique(h), function(g) {
     in_g <- h == g
@@ -183,7 +205,7 @@ check_interview_weighting <- function(design, cv_threshold = 0.5, z_threshold = 
       rate_se = rate_se,
       rate_weighted = unname(rate_w),
       difference_se = unname(diff_se),
-      relative_difference = unname((rate - rate_w) / rate_w),
+      relative_difference = if (rate_w > 0) unname((rate - rate_w) / rate_w) else NA_real_,
       flagged = flagged,
       stringsAsFactors = FALSE
     ), row.names = NULL)

@@ -96,3 +96,58 @@ test_that("check_interview_weighting() refuses a design it cannot check", {
     class = "creel_error"
   )
 })
+
+test_that("interviews dated in their own column are matched to counts", {
+  # add_interviews(date_col =) may name the interview date apart from the
+  # calendar's; the check must read the interviews' column.
+  withr::local_seed(6986)
+  d <- weighting_season(function(trips) rep(10L, length(trips)))
+  iv <- d$interviews
+  names(iv)[names(iv) == "date"] <- "visit_date"
+  iv <- iv[, c("visit_date", "hours_fished", "catch_total", "trip_status")]
+  d2 <- creel_design(d$calendar, date = date, strata = day_type) # nolint: object_usage_linter
+  d2 <- suppressWarnings(suppressMessages(add_counts(d2, d$counts))) # nolint: object_usage_linter
+  d2 <- suppressWarnings(suppressMessages(add_interviews( # nolint: object_usage_linter
+    d2, iv,
+    catch = catch_total, effort = hours_fished, trip_status = trip_status,
+    date_col = "visit_date"
+  )))
+  a <- check_interview_weighting(d, warn = FALSE)
+  b <- check_interview_weighting(d2, warn = FALSE)
+  expect_equal(b$rate_weighted, a$rate_weighted)
+  expect_identical(b$n_days, 15L)
+})
+
+test_that("strata sharing a date are compared with their own counts", {
+  # Two sites surveyed on the same days: each site's interviews are weighted
+  # by that site's count, not the day's pooled count.
+  withr::local_seed(6987)
+  days <- as.Date("2024-05-01") + 0:11
+  cal <- data.frame(date = rep(days, 2), site = rep(c("a", "b"), each = 12))
+  cnt_a <- sample(10:150, 12)
+  counts <- data.frame(date = rep(days, 2), site = rep(c("a", "b"), each = 12), anglers = c(cnt_a, rep(50, 12)))
+  iv <- data.frame(date = rep(days, 2 * 10), site = rep(rep(c("a", "b"), each = 12), 10))
+  iv$hours_fished <- round(stats::runif(nrow(iv), 1, 5), 2)
+  iv$catch_total <- stats::rpois(nrow(iv), iv$hours_fished)
+  iv$trip_status <- "complete"
+  d <- creel_design(cal, date = date, strata = site) # nolint: object_usage_linter
+  d <- suppressWarnings(suppressMessages(add_counts(d, counts))) # nolint: object_usage_linter
+  d <- suppressWarnings(suppressMessages(add_interviews( # nolint: object_usage_linter
+    d, iv,
+    catch = catch_total, effort = hours_fished, trip_status = trip_status
+  )))
+  res <- check_interview_weighting(d, warn = FALSE)
+  b <- res[res$site == "b", ]
+  # Site b's count is the same every day, so its weights are equal: the two
+  # rates agree. Pooling site a's counts in would make them differ.
+  expect_equal(b$rate_weighted, b$rate)
+  expect_equal(b$cv_fraction, 0)
+})
+
+test_that("a zero weighted rate gives NA, not NaN, for the relative difference", {
+  withr::local_seed(6988)
+  d <- weighting_season(function(trips) rep(10L, length(trips)))
+  d$interviews$catch_total <- 0L
+  res <- check_interview_weighting(d, warn = FALSE)
+  expect_identical(res$relative_difference, NA_real_)
+})
