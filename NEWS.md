@@ -1579,6 +1579,13 @@
 
 ## Bug fixes
 
+* `estimate_catch_rate()` and `estimate_release_rate()`, and the totals built
+  on them, exclude interviews with missing effort, as their warning says
+  (#694). The rows were dropped from the data but not from the survey the
+  ratio ran on, so one missing value turned the rate into `NA`. A design
+  with zero-effort interviews too was already right; harvest rates were
+  never affected.
+
 * `combine_estimates()` and `compare_estimates()` compare counts as they were
   observed, not as scaled by the period length (#732). `add_counts(
   period_length_col = )` stores each count multiplied by its T_d, so one count
