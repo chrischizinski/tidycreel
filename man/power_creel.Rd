@@ -18,7 +18,8 @@ power_creel(
   cv_historical = NULL,
   delta_pct = NULL,
   alpha = 0.05,
-  alternative = c("two.sided", "one.sided")
+  alternative = c("two.sided", "one.sided"),
+  deff = 1
 )
 }
 \arguments{
@@ -51,8 +52,9 @@ effort. Default \code{0} (conservative). Used for \code{mode \%in\% c("cpue_n", 
 
 \item{n}{Integerish scalar. Sample size (interviews) for \code{mode = "power"}.}
 
-\item{cv_historical}{Numeric scalar. Historical CV of CPUE for
-\code{mode = "power"}. If \code{NULL}, \code{cv_catch} is used as a proxy.}
+\item{cv_historical}{Numeric scalar. Per-interview CV of CPUE for
+\code{mode = "power"}, as in \code{\link[=creel_power]{creel_power()}}. If \code{NULL}, \code{cv_catch} is used as
+a proxy.}
 
 \item{delta_pct}{Numeric scalar (> 0). Fractional change to detect.
 Required for \code{mode = "power"}.}
@@ -62,6 +64,11 @@ Used for \code{mode = "power"}.}
 
 \item{alternative}{Character. \code{"two.sided"} (default) or \code{"one.sided"}.
 Used for \code{mode = "power"}.}
+
+\item{deff}{Numeric scalar (> 0). Design effect of the catch rate, for
+\code{mode \%in\% c("cpue_n", "power")}. Default \code{1}, which assumes independent
+interviews and is optimistic when rates vary between days; see
+\code{\link[=creel_n_cpue]{creel_n_cpue()}} and \code{\link[=creel_deff_cpue]{creel_deff_cpue()}}.}
 }
 \value{
 A tibble (data frame) with columns varying by mode:
@@ -83,6 +90,7 @@ returned allocation commits to):
 \item{\code{cv_catch}}{Input CV of catch.}
 \item{\code{cv_effort}}{Input CV of effort.}
 \item{\code{rho}}{Input correlation.}
+\item{\code{deff}}{Input design effect.}
 }
 
 \strong{\code{mode = "power"}} (one row):
@@ -93,6 +101,7 @@ returned allocation commits to):
 \item{\code{cv_historical}}{Historical CV used.}
 \item{\code{alpha}}{Input significance level.}
 \item{\code{alternative}}{Input test direction.}
+\item{\code{deff}}{Input design effect.}
 }
 }
 \description{
@@ -145,6 +154,7 @@ power_creel(
 Other "Planning & Sample Size":
 \code{\link{audit_strata}()},
 \code{\link{compare_designs}()},
+\code{\link{creel_deff_cpue}()},
 \code{\link{creel_n_camera}()},
 \code{\link{creel_n_cpue}()},
 \code{\link{creel_n_effort}()},

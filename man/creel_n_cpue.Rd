@@ -4,7 +4,7 @@
 \alias{creel_n_cpue}
 \title{Calculate interviews required to achieve a target CV on CPUE}
 \usage{
-creel_n_cpue(cv_catch, cv_effort, rho = 0, cv_target)
+creel_n_cpue(cv_catch, cv_effort, rho = 0, cv_target, deff = 1)
 }
 \arguments{
 \item{cv_catch}{Numeric scalar. Pilot coefficient of variation of catch per
@@ -19,6 +19,10 @@ required n when catch and effort are positively correlated).}
 
 \item{cv_target}{Numeric scalar. Target coefficient of variation for the CPUE
 estimate. Must be in (0, 1].}
+
+\item{deff}{Numeric scalar (> 0). Design effect of the catch rate: the
+factor by which its variance exceeds that of a simple random sample of the
+same number of interviews. Default 1, which is optimistic; see Details.}
 }
 \value{
 An integer scalar (>= 1): number of interviews required.
@@ -42,6 +46,24 @@ with pilot data should supply the observed correlation to obtain a less
 conservative estimate.
 
 The result is floored at 1L to ensure at least one interview is recommended.
+
+\strong{Interviews are clustered on days}
+
+The formula treats every interview as an independent draw. The catch rate
+\code{\link[=estimate_catch_rate]{estimate_catch_rate()}} reports is not one: its variance is computed with
+the sampled day as the cluster, so interviews on one day count for less
+when catch rates vary from day to day. \code{deff} multiplies the required
+number of interviews by the design effect (Lohr 2022, sec. 7.4; Lumley
+2010, sec. 1.1.4):
+\deqn{n = \left\lceil \textit{deff} \cdot \frac{CV_{catch}^2 +
+  CV_{effort}^2 - 2 \rho \cdot CV_{catch} \cdot CV_{effort}}{CV_{target}^2}
+  \right\rceil}
+With \code{deff = 1} the plan promises more precision than the estimate will
+report whenever rates vary between days. \code{\link[=creel_deff_cpue]{creel_deff_cpue()}} measures
+\code{deff}, together with \code{cv_catch}, \code{cv_effort} and \code{rho}, from a pilot or
+earlier season's design. A design effect holds for the number of
+interviews per day it was measured at: taking more interviews on the same
+days raises it.
 }
 \examples{
 # rho = 0 (conservative, no pilot correlation data)
@@ -49,15 +71,25 @@ creel_n_cpue(cv_catch = 0.8, cv_effort = 0.5, rho = 0, cv_target = 0.20)
 
 # With known positive correlation (smaller n)
 creel_n_cpue(cv_catch = 0.8, cv_effort = 0.5, rho = 0.5, cv_target = 0.20)
+
+# Interviews clustered on days, with a design effect of 2 (GH #699)
+creel_n_cpue(cv_catch = 0.8, cv_effort = 0.5, rho = 0.5, cv_target = 0.20, deff = 2)
 }
 \references{
 Cochran, W.G. 1977. Sampling Techniques, 3rd ed. Wiley, New York. Chapter 6
 (ratio estimator variance approximation).
+
+Lohr, S.L. 2022. Sampling: Design and Analysis, 3rd ed. CRC Press, Boca
+Raton, FL. Section 7.4 (design effects).
+
+Lumley, T. 2010. Complex Surveys: A Guide to Analysis Using R. Wiley,
+Hoboken, NJ. Section 1.1.4.
 }
 \seealso{
 Other "Planning & Sample Size":
 \code{\link{audit_strata}()},
 \code{\link{compare_designs}()},
+\code{\link{creel_deff_cpue}()},
 \code{\link{creel_n_camera}()},
 \code{\link{creel_n_effort}()},
 \code{\link{creel_power}()},

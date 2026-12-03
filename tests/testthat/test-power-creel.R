@@ -143,7 +143,8 @@ test_that("PWRC-11: cpue_n has expected columns", {
       "target_rse",
       "cv_catch",
       "cv_effort",
-      "rho"
+      "rho",
+      "deff"
     )
   )
 })
@@ -219,7 +220,8 @@ test_that("PWRC-17: power mode has expected columns", {
       "delta_pct",
       "cv_historical",
       "alpha",
-      "alternative"
+      "alternative",
+      "deff"
     )
   )
 })

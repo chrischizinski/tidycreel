@@ -9,14 +9,20 @@ creel_power(
   cv_historical,
   delta_pct,
   alpha = 0.05,
-  alternative = c("two.sided", "one.sided")
+  alternative = c("two.sided", "one.sided"),
+  deff = 1
 )
 }
 \arguments{
 \item{n}{Integerish scalar (>= 1). Number of interviews per season.}
 
-\item{cv_historical}{Numeric scalar (> 0). Coefficient of variation of CPUE
-from historical or pilot data.}
+\item{cv_historical}{Numeric scalar (> 0). Per-interview coefficient of
+variation of CPUE from historical or pilot data: the spread of the ratio
+estimator's per-interview residual, \eqn{\sqrt{CV_{catch}^2 +
+  CV_{effort}^2 - 2 \rho CV_{catch} CV_{effort}}} in \code{\link[=creel_n_cpue]{creel_n_cpue()}}'s
+terms. Not the CV of individual catch/effort ratios, which differs when
+effort varies, and not the CV of a season's estimate, which already
+divides by the sample size.}
 
 \item{delta_pct}{Numeric scalar (> 0). Fractional change to detect, expressed
 as a proportion — e.g., 0.20 for a 20 percent change. Note: this is a
@@ -25,6 +31,10 @@ fraction, not a percentage point.}
 \item{alpha}{Numeric scalar in (0, 0.5]. Type I error rate. Default is 0.05.}
 
 \item{alternative}{Character. Either \code{"two.sided"} (default) or \code{"one.sided"}.}
+
+\item{deff}{Numeric scalar (> 0). Design effect of each season's catch rate,
+as in \code{\link[=creel_n_cpue]{creel_n_cpue()}}. Default 1, which is optimistic when rates vary
+between days; \code{\link[=creel_deff_cpue]{creel_deff_cpue()}} measures it.}
 }
 \value{
 A numeric scalar in (0, 1): estimated statistical power.
@@ -38,7 +48,7 @@ Uses a two-sample normal approximation with equal group sizes.
 Implements the two-sample normal approximation for power under equal group
 sizes, parameterised in terms of the CV:
 
-\deqn{ncp = |\delta| \cdot \sqrt{n/2} \, / \, CV_{historical}}
+\deqn{ncp = |\delta| \cdot \sqrt{n / (2 \cdot \textit{deff})} \, / \, CV_{historical}}
 
 For \code{alternative = "two.sided"}:
 \deqn{power = \Phi(ncp - z_{\alpha/2}) + \Phi(-ncp - z_{\alpha/2})}
@@ -68,6 +78,7 @@ ed. Lawrence Erlbaum Associates, Hillsdale, NJ.
 Other "Planning & Sample Size":
 \code{\link{audit_strata}()},
 \code{\link{compare_designs}()},
+\code{\link{creel_deff_cpue}()},
 \code{\link{creel_n_camera}()},
 \code{\link{creel_n_cpue}()},
 \code{\link{creel_n_effort}()},

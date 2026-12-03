@@ -36,14 +36,19 @@
 #'   effort. Default `0` (conservative). Used for `mode %in% c("cpue_n",
 #'   "power")`.
 #' @param n Integerish scalar. Sample size (interviews) for `mode = "power"`.
-#' @param cv_historical Numeric scalar. Historical CV of CPUE for
-#'   `mode = "power"`. If `NULL`, `cv_catch` is used as a proxy.
+#' @param cv_historical Numeric scalar. Per-interview CV of CPUE for
+#'   `mode = "power"`, as in [creel_power()]. If `NULL`, `cv_catch` is used as
+#'   a proxy.
 #' @param delta_pct Numeric scalar (> 0). Fractional change to detect.
 #'   Required for `mode = "power"`.
 #' @param alpha Numeric scalar in (0, 0.5]. Type I error rate. Default `0.05`.
 #'   Used for `mode = "power"`.
 #' @param alternative Character. `"two.sided"` (default) or `"one.sided"`.
 #'   Used for `mode = "power"`.
+#' @param deff Numeric scalar (> 0). Design effect of the catch rate, for
+#'   `mode %in% c("cpue_n", "power")`. Default `1`, which assumes independent
+#'   interviews and is optimistic when rates vary between days; see
+#'   [creel_n_cpue()] and [creel_deff_cpue()].
 #'
 #' @return A tibble (data frame) with columns varying by mode:
 #'
@@ -64,6 +69,7 @@
 #'     \item{`cv_catch`}{Input CV of catch.}
 #'     \item{`cv_effort`}{Input CV of effort.}
 #'     \item{`rho`}{Input correlation.}
+#'     \item{`deff`}{Input design effect.}
 #'   }
 #'
 #'   **`mode = "power"`** (one row):
@@ -74,6 +80,7 @@
 #'     \item{`cv_historical`}{Historical CV used.}
 #'     \item{`alpha`}{Input significance level.}
 #'     \item{`alternative`}{Input test direction.}
+#'     \item{`deff`}{Input design effect.}
 #'   }
 #'
 #' @seealso [creel_n_effort()], [creel_n_cpue()], [creel_power()]
@@ -122,7 +129,8 @@ power_creel <- function(
   cv_historical = NULL, # nolint: object_name_linter
   delta_pct = NULL,
   alpha = 0.05,
-  alternative = c("two.sided", "one.sided")
+  alternative = c("two.sided", "one.sided"),
+  deff = 1
 ) {
   mode <- match.arg(mode)
   alternative <- match.arg(alternative)
@@ -140,7 +148,8 @@ power_creel <- function(
       target_rse = target_rse,
       cv_catch = cv_catch,
       cv_effort = cv_effort,
-      rho = rho
+      rho = rho,
+      deff = deff
     ),
     power = .power_creel_power(
       n = n,
@@ -148,7 +157,8 @@ power_creel <- function(
       cv_catch = cv_catch,
       delta_pct = delta_pct,
       alpha = alpha,
-      alternative = alternative
+      alternative = alternative,
+      deff = deff
     )
   )
 }
@@ -197,7 +207,7 @@ power_creel <- function(
   )
 }
 
-.power_creel_cpue_n <- function(target_rse, cv_catch, cv_effort, rho) {
+.power_creel_cpue_n <- function(target_rse, cv_catch, cv_effort, rho, deff = 1) {
   if (is.null(target_rse)) {
     creel_abort(
       "{.arg target_rse} is required for {.code mode = \"cpue_n\"}."
@@ -215,7 +225,8 @@ power_creel <- function(
     cv_catch = cv_catch,
     cv_effort = cv_effort,
     rho = rho,
-    cv_target = target_rse
+    cv_target = target_rse,
+    deff = deff
   )
 
   data.frame(
@@ -224,6 +235,7 @@ power_creel <- function(
     cv_catch = cv_catch,
     cv_effort = cv_effort,
     rho = rho,
+    deff = deff,
     stringsAsFactors = FALSE
   )
 }
@@ -234,7 +246,8 @@ power_creel <- function(
   cv_catch,
   delta_pct, # nolint
   alpha,
-  alternative
+  alternative,
+  deff = 1
 ) {
   if (is.null(n)) {
     creel_abort("{.arg n} is required for {.code mode = \"power\"}.")
@@ -258,7 +271,8 @@ power_creel <- function(
     cv_historical = cv_hist, # nolint: object_name_linter
     delta_pct = delta_pct,
     alpha = alpha,
-    alternative = alternative
+    alternative = alternative,
+    deff = deff
   )
 
   data.frame(
@@ -268,6 +282,7 @@ power_creel <- function(
     cv_historical = cv_hist, # nolint: object_name_linter
     alpha = alpha,
     alternative = alternative,
+    deff = deff,
     stringsAsFactors = FALSE
   )
 }
