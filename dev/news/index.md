@@ -2134,6 +2134,17 @@
 
 ### Bug fixes
 
+- [`estimate_catch_rate()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_catch_rate.md)
+  and
+  [`estimate_release_rate()`](https://chrischizinski.com/tidycreel/dev/reference/estimate_release_rate.md),
+  and the totals built on them, exclude interviews with missing effort,
+  as their warning says
+  ([\#694](https://github.com/chrischizinski/tidycreel/issues/694)). The
+  rows were dropped from the data but not from the survey the ratio ran
+  on, so one missing value turned the rate into `NA`. A design with
+  zero-effort interviews too was already right; harvest rates were never
+  affected.
+
 - [`combine_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/combine_estimates.md)
   and
   [`compare_estimates()`](https://chrischizinski.com/tidycreel/dev/reference/compare_estimates.md)

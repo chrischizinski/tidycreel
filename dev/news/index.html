@@ -414,7 +414,8 @@ Record refusals with <code>add_interviews(refused = )</code> and report them wit
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
-<ul><li>
+<ul><li><p><code><a href="../reference/estimate_catch_rate.html">estimate_catch_rate()</a></code> and <code><a href="../reference/estimate_release_rate.html">estimate_release_rate()</a></code>, and the totals built on them, exclude interviews with missing effort, as their warning says (<a href="https://github.com/chrischizinski/tidycreel/issues/694" class="external-link">#694</a>). The rows were dropped from the data but not from the survey the ratio ran on, so one missing value turned the rate into <code>NA</code>. A design with zero-effort interviews too was already right; harvest rates were never affected.</p></li>
+<li>
 <p><code><a href="../reference/combine_estimates.html">combine_estimates()</a></code> and <code><a href="../reference/compare_estimates.html">compare_estimates()</a></code> compare counts as they were observed, not as scaled by the period length (<a href="https://github.com/chrischizinski/tidycreel/issues/732" class="external-link">#732</a>). <code>add_counts( period_length_col = )</code> stores each count multiplied by its T_d, so one count series attached under two period lengths matched nothing. Its two estimates were then combined as independent, with an SE that left out the covariance of the shared counts. Two cases:</p>
 <ul><li>ground effort with different T_d;</li>
 <li>camera ratio effort, which cancels T_d, with and without one.</li>
