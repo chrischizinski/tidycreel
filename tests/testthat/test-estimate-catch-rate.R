@@ -4347,6 +4347,15 @@ test_that("grouped catch rate also excludes a missing-effort interview (GH #694)
   expect_equal(got$estimates$se, ref$estimates$se, tolerance = 1e-10)
 })
 
+test_that("a grouped rate with no usable effort at all is refused, not crashed (GH #694)", {
+  d <- cpue_na_effort_designs()$with_na
+  d$interviews[[d$angler_effort_col]] <- NA_real_
+  expect_error(
+    suppressWarnings(estimate_catch_rate(d, by = day_type)),
+    class = "creel_error_no_usable_effort"
+  )
+})
+
 test_that("release rate shares the fix (GH #694)", {
   # Release rate runs the same helpers on the released-catch column, so a
   # missing-effort interview turned it NA too.
