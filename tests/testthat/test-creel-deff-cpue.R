@@ -33,9 +33,10 @@ reported_cv <- function(design) {
 
 test_that("creel_deff_cpue() returns the planners' inputs and the design effect", {
   withr::local_seed(6991)
-  pilot <- creel_deff_cpue(deff_season(20L, 8L))
+  d <- deff_season(20L, 8L)
+  pilot <- creel_deff_cpue(d)
   expect_named(pilot, c(
-    "estimate", "se", "n", "n_days", "interviews_per_day",
+    "day_type", "estimate", "se", "n", "n_days", "interviews_per_day",
     "cv_catch", "cv_effort", "rho", "deff"
   ))
   expect_identical(pilot$n, 160L)
@@ -43,15 +44,16 @@ test_that("creel_deff_cpue() returns the planners' inputs and the design effect"
   expect_equal(pilot$interviews_per_day, 8)
   # Rates vary by day, so interviews on one day are alike: deff well above 1.
   expect_gt(pilot$deff, 1.5)
-  # By construction, deff reproduces the estimator's own SE at the pilot's n.
-  expect_equal(
-    cv_from_n("cpue",
-      n = pilot$n, cv_catch = pilot$cv_catch, cv_effort = pilot$cv_effort,
-      rho = pilot$rho, deff = pilot$deff
-    ),
-    pilot$se / pilot$estimate,
-    tolerance = 1e-10
-  )
+  # The denominator is the independent-interview variance of the planning
+  # formula, computed here from the CVs directly rather than from the residual
+  # form the function uses.
+  iv <- d$interviews
+  y <- iv$catch_total
+  x <- iv$hours_fished
+  cvc <- stats::sd(y) / mean(y)
+  cve <- stats::sd(x) / mean(x)
+  v_plan <- pilot$estimate^2 * (cvc^2 + cve^2 - 2 * stats::cor(y, x) * cvc * cve) / length(y)
+  expect_equal(pilot$deff, pilot$se^2 / v_plan, tolerance = 1e-10)
 })
 
 test_that("a plan with the measured deff reaches the target CV; deff = 1 misses (GH #699)", {
@@ -103,6 +105,42 @@ test_that("deff scales the planners consistently (GH #699)", {
   pp <- power_creel("power", n = 200, cv_historical = 0.5, delta_pct = 0.2, deff = 2)
   expect_equal(pp$power, creel_power(n = 100, cv_historical = 0.5, delta_pct = 0.2))
   expect_error(creel_n_cpue(0.8, 0.5, 0, cv_target = 0.2, deff = 0))
+})
+
+test_that("each stratum gets its own row, without the pooled effort term", {
+  # A pooled rate adds each stratum's effort variance from the counts, which
+  # more interviews do not shrink, so it is no part of a design effect.
+  withr::local_seed(6993)
+  d <- deff_season(20L, 6L)
+  iv <- d$interviews
+  cal <- d$calendar
+  cal$day_type <- rep(c("a", "b"), length.out = nrow(cal))
+  iv$day_type <- cal$day_type[match(iv$date, cal$date)]
+  iv <- iv[, c("date", "day_type", "hours_fished", "catch_total", "trip_status")]
+  d2 <- creel_design(cal, date = date, strata = day_type) # nolint: object_usage_linter
+  d2 <- suppressWarnings(suppressMessages(add_interviews( # nolint: object_usage_linter
+    d2, iv,
+    catch = catch_total, effort = hours_fished, trip_status = trip_status
+  )))
+  pilot <- creel_deff_cpue(d2)
+  expect_identical(pilot$day_type, c("a", "b"))
+  expect_identical(pilot$n_days, c(10L, 10L))
+  rate <- suppressWarnings(suppressMessages(estimate_catch_rate(d2, by = day_type)))$estimates
+  expect_equal(pilot$se, rate$se)
+})
+
+test_that("constant effort gives a design effect, not NA", {
+  withr::local_seed(6994)
+  d <- deff_season(15L, 6L)
+  d$interviews$hours_fished <- 3
+  d <- suppressWarnings(suppressMessages(add_interviews( # nolint: object_usage_linter
+    creel_design(d$calendar, date = date, strata = day_type), d$interviews,
+    catch = catch_total, effort = hours_fished, trip_status = trip_status
+  )))
+  pilot <- creel_deff_cpue(d)
+  expect_identical(pilot$cv_effort, 0)
+  expect_identical(pilot$rho, 0)
+  expect_true(is.finite(pilot$deff))
 })
 
 test_that("creel_deff_cpue() refuses what it cannot measure", {

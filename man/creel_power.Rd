@@ -17,10 +17,12 @@ creel_power(
 \item{n}{Integerish scalar (>= 1). Number of interviews per season.}
 
 \item{cv_historical}{Numeric scalar (> 0). Per-interview coefficient of
-variation of CPUE from historical or pilot data: the spread of one
-interview's rate, \eqn{\sqrt{CV_{catch}^2 + CV_{effort}^2 - 2 \rho
-  CV_{catch} CV_{effort}}} in \code{\link[=creel_n_cpue]{creel_n_cpue()}}'s terms. Not the CV of a
-season's estimate, which already divides by the sample size.}
+variation of CPUE from historical or pilot data: the spread of the ratio
+estimator's per-interview residual, \eqn{\sqrt{CV_{catch}^2 +
+  CV_{effort}^2 - 2 \rho CV_{catch} CV_{effort}}} in \code{\link[=creel_n_cpue]{creel_n_cpue()}}'s
+terms. Not the CV of individual catch/effort ratios, which differs when
+effort varies, and not the CV of a season's estimate, which already
+divides by the sample size.}
 
 \item{delta_pct}{Numeric scalar (> 0). Fractional change to detect, expressed
 as a proportion — e.g., 0.20 for a 20 percent change. Note: this is a

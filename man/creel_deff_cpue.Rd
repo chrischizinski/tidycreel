@@ -14,8 +14,9 @@ creel_deff_cpue(design, variance = "taylor")
 Default \code{"taylor"}.}
 }
 \value{
-A one-row data frame:
+A data frame with one row per stratum:
 \describe{
+\item{strata columns}{The stratum, when the design has strata.}
 \item{\code{estimate}, \code{se}}{The catch rate and its standard error from
 \code{\link[=estimate_catch_rate]{estimate_catch_rate()}}.}
 \item{\code{n}}{Interviews the rate used.}
@@ -36,9 +37,8 @@ design effect of the catch rate \code{\link[=estimate_catch_rate]{estimate_catch
 The planners treat interviews as independent draws, so a catch rate's
 variance is \eqn{R^2 (CV_{catch}^2 + CV_{effort}^2 - 2 \rho CV_{catch}
 CV_{effort}) / n} (Cochran 1977, ch. 6). \code{\link[=estimate_catch_rate]{estimate_catch_rate()}} instead
-clusters interviews on the sampled day, and, when strata are pooled, weights
-them by each stratum's effort (GH #661, #691). \code{deff} is the ratio of the
-two variances, both computed on the same interviews:
+clusters interviews on the sampled day (GH #661). \code{deff} is the ratio of
+the two variances, both computed on the same interviews:
 \deqn{\textit{deff} = \widehat{SE}(\hat{R})^2 \Big/ \frac{\hat{R}^2
   (CV_{catch}^2 + CV_{effort}^2 - 2 \rho CV_{catch} CV_{effort})}{n}}
 So \code{creel_n_cpue(cv_catch, cv_effort, rho, cv_target, deff = deff)} asks
@@ -49,6 +49,14 @@ The rate is the ratio of means over complete trips, the form the planning
 formula describes: \code{\link[=estimate_catch_rate]{estimate_catch_rate()}} is called with
 \code{estimator = "ratio-of-means"} and, when the design records trip status,
 \code{use_trips = "complete"}.
+
+Each stratum is measured on its own. A rate pooled across strata also
+carries the variance of each stratum's effort (GH #691), which comes from
+the counts and does not shrink as interviews are added, so it is no part of
+a per-interview design effect.
+
+Bus-route and ice designs are refused: their rates weight each site visit by
+its inclusion probability, which the planning formula does not describe.
 
 A design effect belongs to the number of interviews per day it was
 measured at (\code{interviews_per_day}): in a cluster sample it grows with the

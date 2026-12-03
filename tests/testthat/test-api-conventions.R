@@ -46,6 +46,7 @@ family_exceptions <- c(
   est_mean_length = "#477",
   # Sample-size planning uses several patterns besides creel_n_*().
   creel_power = "planning",
+  creel_deff_cpue = "planning",
   power_creel = "planning",
   optimal_n = "planning",
   cv_from_n = "planning",

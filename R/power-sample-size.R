@@ -470,10 +470,12 @@ creel_n_camera <- function(cv_target, N_h, ybar_h, s2_h) {
 #'
 #' @param n Integerish scalar (>= 1). Number of interviews per season.
 #' @param cv_historical Numeric scalar (> 0). Per-interview coefficient of
-#'   variation of CPUE from historical or pilot data: the spread of one
-#'   interview's rate, \eqn{\sqrt{CV_{catch}^2 + CV_{effort}^2 - 2 \rho
-#'   CV_{catch} CV_{effort}}} in [creel_n_cpue()]'s terms. Not the CV of a
-#'   season's estimate, which already divides by the sample size.
+#'   variation of CPUE from historical or pilot data: the spread of the ratio
+#'   estimator's per-interview residual, \eqn{\sqrt{CV_{catch}^2 +
+#'   CV_{effort}^2 - 2 \rho CV_{catch} CV_{effort}}} in [creel_n_cpue()]'s
+#'   terms. Not the CV of individual catch/effort ratios, which differs when
+#'   effort varies, and not the CV of a season's estimate, which already
+#'   divides by the sample size.
 #' @param delta_pct Numeric scalar (> 0). Fractional change to detect, expressed
 #'   as a proportion — e.g., 0.20 for a 20 percent change. Note: this is a
 #'   fraction, not a percentage point.
@@ -675,9 +677,8 @@ cv_from_n <- function(type = c("effort", "cpue"), n, ...) {
 #' The planners treat interviews as independent draws, so a catch rate's
 #' variance is \eqn{R^2 (CV_{catch}^2 + CV_{effort}^2 - 2 \rho CV_{catch}
 #' CV_{effort}) / n} (Cochran 1977, ch. 6). [estimate_catch_rate()] instead
-#' clusters interviews on the sampled day, and, when strata are pooled, weights
-#' them by each stratum's effort (GH #661, #691). `deff` is the ratio of the
-#' two variances, both computed on the same interviews:
+#' clusters interviews on the sampled day (GH #661). `deff` is the ratio of
+#' the two variances, both computed on the same interviews:
 #' \deqn{\textit{deff} = \widehat{SE}(\hat{R})^2 \Big/ \frac{\hat{R}^2
 #'   (CV_{catch}^2 + CV_{effort}^2 - 2 \rho CV_{catch} CV_{effort})}{n}}
 #' So `creel_n_cpue(cv_catch, cv_effort, rho, cv_target, deff = deff)` asks
@@ -689,14 +690,23 @@ cv_from_n <- function(type = c("effort", "cpue"), n, ...) {
 #' `estimator = "ratio-of-means"` and, when the design records trip status,
 #' `use_trips = "complete"`.
 #'
+#' Each stratum is measured on its own. A rate pooled across strata also
+#' carries the variance of each stratum's effort (GH #691), which comes from
+#' the counts and does not shrink as interviews are added, so it is no part of
+#' a per-interview design effect.
+#'
+#' Bus-route and ice designs are refused: their rates weight each site visit by
+#' its inclusion probability, which the planning formula does not describe.
+#'
 #' A design effect belongs to the number of interviews per day it was
 #' measured at (`interviews_per_day`): in a cluster sample it grows with the
 #' cluster size (Lohr 2022, sec. 5.4). Use it to plan a season that takes
 #' about as many interviews per day over more or fewer days. Taking more
 #' interviews on the same days buys less than the plan says.
 #'
-#' @return A one-row data frame:
+#' @return A data frame with one row per stratum:
 #' \describe{
+#'   \item{strata columns}{The stratum, when the design has strata.}
 #'   \item{`estimate`, `se`}{The catch rate and its standard error from
 #'     [estimate_catch_rate()].}
 #'   \item{`n`}{Interviews the rate used.}
@@ -743,53 +753,79 @@ creel_deff_cpue <- function(design, variance = "taylor") {
       "i" = "Attach them with {.fn add_interviews}."
     ))
   }
-  has_status <- !is.null(design$trip_status_col)
-  fit <- if (has_status) {
-    estimate_catch_rate(design, variance = variance, estimator = "ratio-of-means", use_trips = "complete")
-  } else {
-    estimate_catch_rate(design, variance = variance, estimator = "ratio-of-means")
-  }
-  est <- fit$estimates
-  if (nrow(est) != 1L) {
+  if (isTRUE(design$design_type %in% c("bus_route", "ice"))) {
     creel_abort(c(
-      "The design's catch rate is not one estimate.",
-      "x" = "{.fn estimate_catch_rate} returned {nrow(est)} rows.",
-      "i" = "Measure the design effect on a design without sections."
+      "{.fn creel_deff_cpue} measures interviews clustered on sampled days.",
+      "x" = "A {.val {design$design_type}} design weights each site visit by \\
+             its inclusion probability, which the planning formula does not describe."
     ))
   }
+  has_status <- !is.null(design$trip_status_col)
+  strata <- design$strata_cols %||% character(0)
+  # Each stratum on its own. A rate pooled across strata carries the effort
+  # term from the counts (GH #691), which more interviews do not shrink; it
+  # must not be folded into a per-interview design effect.
+  rate_args <- list(design, variance = variance, estimator = "ratio-of-means")
+  if (has_status) rate_args$use_trips <- "complete"
+  if (length(strata) > 0L) rate_args$by <- dplyr::all_of(strata)
+  est <- do.call(estimate_catch_rate, rate_args)$estimates # nolint: object_usage_linter
 
   # The interviews the rate used: complete trips with a catch and a positive
   # effort, as estimate_catch_rate() selects them.
   iv <- design$interviews
-  y <- iv[[design$catch_col]]
-  x <- iv[[design$angler_effort_col]]
-  keep <- !is.na(y) & !is.na(x) & x > 0
+  keep <- !is.na(iv[[design$catch_col]]) & !is.na(iv[[design$angler_effort_col]]) &
+    iv[[design$angler_effort_col]] > 0
   if (has_status) keep <- keep & iv[[design$trip_status_col]] %in% "complete"
-  y <- y[keep]
-  x <- x[keep]
-  n <- length(y)
-  if (n != est$n) {
-    creel_abort(c(
-      "Could not match the interviews the catch rate used.",
-      "x" = "{.fn estimate_catch_rate} used {est$n}; {n} were selected here."
-    ))
-  }
-  cv_c <- stats::sd(y) / mean(y)
-  cv_e <- stats::sd(x) / mean(x)
-  rho <- stats::cor(y, x)
-  v_srs <- est$estimate^2 * (cv_c^2 + cv_e^2 - 2 * rho * cv_c * cv_e) / n
-  n_days <- length(unique(iv[[design$date_col]][keep]))
+  iv <- iv[keep, , drop = FALSE]
+  day_col <- interview_psu_col(design, iv) # nolint: object_usage_linter
+  iv_key <- if (length(strata) > 0L) group_key(iv, strata) else rep("", nrow(iv)) # nolint: object_usage_linter
+  est_key <- if (length(strata) > 0L) group_key(est, strata) else rep("", nrow(est)) # nolint: object_usage_linter
 
-  data.frame(
-    estimate = est$estimate,
-    se = est$se,
-    n = n,
-    n_days = n_days,
-    interviews_per_day = n / n_days,
-    cv_catch = cv_c,
-    cv_effort = cv_e,
-    rho = rho,
-    deff = est$se^2 / v_srs,
-    stringsAsFactors = FALSE
-  )
+  rows <- lapply(seq_len(nrow(est)), function(i) {
+    in_h <- iv_key == est_key[i]
+    y <- as.numeric(iv[[design$catch_col]][in_h])
+    x <- as.numeric(iv[[design$angler_effort_col]][in_h])
+    n <- length(y)
+    if (n != est$n[i]) {
+      creel_abort(c(
+        "Could not match the interviews the catch rate used.",
+        "x" = "{.fn estimate_catch_rate} used {est$n[i]}; {n} were selected here."
+      ))
+    }
+    # Independent interviews' variance of the ratio, in the residual form
+    # (Cochran 1977, eq. 6.13): equal to R^2 (CV_c^2 + CV_e^2 - 2 rho CV_c
+    # CV_e) / n, and defined when catch or effort is constant.
+    r <- sum(y) / sum(x)
+    v_srs <- sum((y - r * x)^2) / (n - 1) / (n * mean(x)^2)
+    if (!is.finite(v_srs) || v_srs <= 0) {
+      creel_abort(c(
+        "The catch rate has no variation between interviews to compare with.",
+        "x" = "Every interview's catch is the same multiple of its effort, \\
+               or there are too few interviews."
+      ))
+    }
+    sd_y <- stats::sd(y)
+    sd_x <- stats::sd(x)
+    # No spread in one of them: their covariance is zero, so is rho's term.
+    rho <- if (sd_y > 0 && sd_x > 0) stats::cor(y, x) else 0
+    n_days <- if (is.null(day_col)) NA_integer_ else length(unique(iv[[day_col]][in_h]))
+    data.frame(
+      estimate = est$estimate[i],
+      se = est$se[i],
+      n = n,
+      n_days = n_days,
+      interviews_per_day = n / n_days,
+      cv_catch = sd_y / mean(y),
+      cv_effort = sd_x / mean(x),
+      rho = rho,
+      deff = est$se[i]^2 / v_srs,
+      stringsAsFactors = FALSE
+    )
+  })
+  out <- do.call(rbind, rows)
+  if (length(strata) > 0L) {
+    out <- cbind(as.data.frame(est[, strata, drop = FALSE]), out)
+  }
+  rownames(out) <- NULL
+  out
 }
