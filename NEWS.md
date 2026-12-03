@@ -1675,7 +1675,8 @@
   a zip that is not a whole number is refused.
 
 * `citation("tidycreel")` gives the year of the release being cited (#380):
-  the CRAN publication date, else the date the package was built. It used the
+  the CRAN publication date, else the date the package was built, else a
+  `Date` in DESCRIPTION, else the date it was installed. It used the
   year `citation()` was run, so one version was cited with a different year
   depending on when someone looked it up.
 
