@@ -107,8 +107,15 @@ composition to place its fish by. Its catch is left out, not borrowed from
 other strata, and a warning names the strata and the share of the season's
 catch left out; \code{attr(x, "unmeasured_total")} gives it per group. The
 distribution then sums to the catch of the strata that measured fish, and
-\code{percent} describes those strata only. A design without counts, or a
-stratum whose effort or rate cannot be estimated, is refused.
+\code{percent} describes those strata only. A design without counts, a
+stratum whose effort cannot be estimated, or a fished stratum with no
+complete-trip interviews is refused: its catch is unknown, not zero.
+Bus-route and ice designs are refused, since their totals are
+Horvitz-Thompson sums with no stratum effort to scale by. On a sectioned
+design each section's counts give its own effort, and the cells are
+section by stratum.
+
+The effort's variance uses the same \code{variance} method as the interviews.
 
 Where the group's catch comes from depends on the grouping. A species group
 can only be scaled by that species' own catch, which lives in the table

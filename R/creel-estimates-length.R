@@ -121,8 +121,15 @@
 #' other strata, and a warning names the strata and the share of the season's
 #' catch left out; `attr(x, "unmeasured_total")` gives it per group. The
 #' distribution then sums to the catch of the strata that measured fish, and
-#' `percent` describes those strata only. A design without counts, or a
-#' stratum whose effort or rate cannot be estimated, is refused.
+#' `percent` describes those strata only. A design without counts, a
+#' stratum whose effort cannot be estimated, or a fished stratum with no
+#' complete-trip interviews is refused: its catch is unknown, not zero.
+#' Bus-route and ice designs are refused, since their totals are
+#' Horvitz-Thompson sums with no stratum effort to scale by. On a sectioned
+#' design each section's counts give its own effort, and the cells are
+#' section by stratum.
+#'
+#' The effort's variance uses the same `variance` method as the interviews.
 #'
 #' Where the group's catch comes from depends on the grouping. A species group
 #' can only be scaled by that species' own catch, which lives in the table
@@ -270,6 +277,9 @@ est_length_distribution <- function(
   measured_total <- 0
   reported_total <- 0
   left_out <- numeric(0)
+  # Each stratum's effort, once: the scale every group's composition is put
+  # on (GH #696).
+  effort <- composition_effort(design, variance, "Length", rlang::caller_env()) # nolint: object_usage_linter
   unmeasured_by_group <- numeric(0)
 
   if (length(by_vars) == 0L) {
@@ -372,7 +382,7 @@ est_length_distribution <- function(
     # it was interviewed.
     rescaled <- season_rescale( # nolint: object_usage_linter
       design, interviews_aug, bin_lookup$bin_col, group_total,
-      variance = variance, what = "Length", error_call = rlang::caller_env()
+      effort = effort, variance = variance, error_call = rlang::caller_env()
     )
     measured_total <- measured_total + rescaled$measured
     reported_total <- reported_total + rescaled$reported
@@ -698,7 +708,7 @@ release_bin_midpoints_mm <- function(labels, unit = "mm", width = NULL,
 #' `svytotal()` that estimated them. Earlier versions used
 #' \eqn{\sum_h w_h^2 \widehat{\text{SE}}_h^2} — the same expression with every
 #' off-diagonal set to zero — which under-estimated the variance, since the bins
-#' partition the same fish and are rescaled onto one reported total.
+#' partition the same fish and share each stratum's catch and effort (GH #696).
 #'
 #' If \eqn{\Sigma} is unavailable — the object was produced by an older version,
 #' or was subsetted in a way that dropped the attribute carrying it — the
@@ -1207,7 +1217,7 @@ bin_vcov_for <- function(ld, rows, key) {
 #'
 #' Each consumer used \eqn{\sum_h w_h^2 \widehat{SE}_h^2} instead, which is
 #' that form with every off-diagonal set to zero. The bins are a partition of
-#' the same fish, rescaled onto a single reported total, so they are strongly
+#' the same fish, scaled onto each stratum's catch and effort, so they are strongly
 #' dependent and those terms are not a rounding detail: on the package's own
 #' example data `est_compliance()` reported a standard error **32% below** an
 #' independently computed `survey::svyratio()` reference (GH #311).
@@ -1284,7 +1294,7 @@ weighted_bin_var <- function(w, rows, sigma, what) {
 #'
 #' Earlier versions used \eqn{\sum_h w_h^2 \widehat{\text{SE}}_h^2} — the same
 #' expression with every off-diagonal set to zero. The bins partition the same
-#' fish and are rescaled onto one reported total, so they are strongly
+#' fish and share each stratum's catch and effort, so they are strongly
 #' dependent, and on the package's own example data that form reported a
 #' standard error **32% below** an independently computed
 #' `survey::svyratio()` reference. If \eqn{\Sigma} is unavailable the
@@ -1404,7 +1414,7 @@ est_compliance <- function(ld, min_length, conf_level = NULL) {
     # gradient in N_h is (I_h - P) / N. Taken against the bins' FULL
     # covariance: the independence form this replaces is the same expression
     # with every off-diagonal zeroed, and the bins are a partition of the same
-    # fish rescaled onto one reported total, so they are anything but
+    # fish sharing each stratum's catch and effort, so they are anything but
     # independent (GH #311).
     w <- as.numeric(legal) - p
     se_p <- sqrt(weighted_bin_var(w, rows, bin_vcov_for(ld, rows, key), "compliance_se")) /

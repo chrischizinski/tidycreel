@@ -41,7 +41,7 @@ single \code{svytotal()} that estimated them.
 
 Earlier versions used \eqn{\sum_h w_h^2 \widehat{\text{SE}}_h^2} — the same
 expression with every off-diagonal set to zero. The bins partition the same
-fish and are rescaled onto one reported total, so they are strongly
+fish and share each stratum's catch and effort, so they are strongly
 dependent, and on the package's own example data that form reported a
 standard error \strong{32\% below} an independently computed
 \code{survey::svyratio()} reference. If \eqn{\Sigma} is unavailable the

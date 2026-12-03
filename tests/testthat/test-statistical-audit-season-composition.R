@@ -143,3 +143,82 @@ test_that("SEASON-05 (#696): the effort's uncertainty reaches the SEs", {
   expect_gt(v, v0)
   expect_equal(v - v0, sum((t_h / eff$estimate[i])^2 * eff$se[i]^2), tolerance = 1e-8)
 })
+
+test_that("SEASON-06 (#696): a fished stratum with no complete trips is refused, not read as zero", {
+  # Its catch rate is unknown. Skipping it would report its fish as none.
+  withr::local_seed(6966)
+  d <- season_composition_design(measure_weekend = FALSE)
+  d$interviews$trip_status[d$interviews$day_type == "weekend"] <- "incomplete"
+  expect_error(
+    suppressWarnings(est_length_distribution(d, type = "harvest")),
+    "weekend",
+    class = "creel_error_composition_needs_total"
+  )
+})
+
+test_that("SEASON-07 (#696): a sectioned design sums to the lake's harvest total", {
+  # Each section's counts give its own effort; the cells are section x stratum.
+  q <- function(x) suppressWarnings(suppressMessages(x))
+  withr::local_seed(6967)
+  d <- creel_design(example_sections_calendar, date = date, strata = day_type) # nolint: object_usage_linter
+  d <- add_sections(d, data.frame(section = c("North", "Central", "South")), section_col = section) # nolint: object_usage_linter
+  d <- q(add_counts(d, example_sections_counts)) # nolint: object_usage_linter
+  iv <- example_sections_interviews
+  iv$interview_id <- seq_len(nrow(iv))
+  d <- q(add_interviews( # nolint: object_usage_linter
+    d, iv,
+    catch = catch_total, harvest = catch_kept, effort = hours_fished,
+    trip_status = trip_status, trip_duration = trip_duration, n_anglers = 1
+  ))
+  k <- iv$catch_kept
+  lens <- data.frame(
+    interview_id = rep(iv$interview_id, k), species = "walleye", length_type = "harvest",
+    length = as.character(round(stats::rnorm(sum(k), 400, 40)))
+  )
+  d <- q(add_lengths( # nolint: object_usage_linter
+    d, lens,
+    length_uid = interview_id, interview_uid = interview_id,
+    species = species, length = length, length_type = length_type
+  ))
+  ld <- q(est_length_distribution(d, type = "harvest", bin_width = 50))
+  tot <- q(estimate_total_harvest(d, estimator = "ratio-of-means", use_trips = "complete"))$estimates
+  expect_equal(sum(ld$estimate), tot$estimate[tot$section == ".lake_total"], tolerance = 1e-8)
+})
+
+test_that("SEASON-08 (#696): bus-route designs are refused by name", {
+  withr::local_seed(6968)
+  d <- season_composition_design()
+  d$design_type <- "bus_route"
+  expect_error(
+    est_length_distribution(d, type = "harvest"),
+    "bus_route",
+    class = "creel_error_composition_needs_total"
+  )
+})
+
+test_that("SEASON-09 (#696): a party-hour rate meeting angler effort warns, as the totals do", {
+  withr::local_seed(6969)
+  d <- season_composition_design()
+  expect_warning(
+    est_length_distribution(d, type = "harvest"),
+    "party",
+    class = "creel_warning_unit_mismatch"
+  )
+})
+
+test_that("SEASON-10 (#696): a stratum the group never uses cannot poison its SEs", {
+  # The weekend measured nothing and is left out; an unknown effort SE there
+  # must not turn every weekday SE into NA.
+  withr::local_seed(6970)
+  d <- season_composition_design(measure_weekend = FALSE)
+  testthat::local_mocked_bindings(
+    effort_rows_vcov = function(effort, se_E) {
+      v <- diag(se_E^2, nrow = length(se_E))
+      v[effort$estimates$day_type == "weekend", ] <- NA
+      v[, effort$estimates$day_type == "weekend"] <- NA
+      v
+    }
+  )
+  ld <- suppressWarnings(est_length_distribution(d, type = "harvest", bin_width = 50))
+  expect_true(all(is.finite(ld$se)))
+})

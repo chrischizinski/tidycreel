@@ -113,8 +113,9 @@
 #'   \item{\code{creel_warning_mor_truncation}}{Tier 2. 10 percent or more of
 #'     incomplete trips were shorter than `truncate_at` and left out of a
 #'     mean-of-ratios rate (below 10 percent this is a message).}
-#'   \item{\code{creel_warning_two_phase_rescale}}{Tier 1. Two-phase totals were
-#'     rescaled onto the reported catch.}
+#'   \item{\code{creel_warning_two_phase_rescale}}{Tier 1. A length or age
+#'     distribution was scaled from the measured fish onto the season's
+#'     estimated catch.}
 #'   \item{\code{creel_warning_asymmetric_coverage}}{Tier 1. Count frames in a
 #'     hybrid design cover different date-stratum cells.}
 #' }

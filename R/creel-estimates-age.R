@@ -176,6 +176,9 @@ est_age_distribution <- function(
   measured_total <- 0
   reported_total <- 0
   left_out <- numeric(0)
+  # Each stratum's effort, once: the scale every group's composition is put
+  # on (GH #696).
+  effort <- composition_effort(design, variance, "Age", rlang::caller_env()) # nolint: object_usage_linter
   unmeasured_by_group <- numeric(0)
   uid_col <- design$ages_interview_uid_col
 
@@ -267,7 +270,7 @@ est_age_distribution <- function(
     # it was interviewed.
     rescaled <- season_rescale( # nolint: object_usage_linter
       design, interviews_aug, age_lookup$age_col, group_total,
-      variance = variance, what = "Age", error_call = rlang::caller_env()
+      effort = effort, variance = variance, error_call = rlang::caller_env()
     )
     measured_total <- measured_total + rescaled$measured
     reported_total <- reported_total + rescaled$reported

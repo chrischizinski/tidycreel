@@ -75,7 +75,7 @@ and \eqn{\Sigma} the bins' full covariance matrix, carried from the single
 \code{svytotal()} that estimated them. Earlier versions used
 \eqn{\sum_h w_h^2 \widehat{\text{SE}}_h^2} — the same expression with every
 off-diagonal set to zero — which under-estimated the variance, since the bins
-partition the same fish and are rescaled onto one reported total.
+partition the same fish and share each stratum's catch and effort (GH #696).
 
 If \eqn{\Sigma} is unavailable — the object was produced by an older version,
 or was subsetted in a way that dropped the attribute carrying it — the
