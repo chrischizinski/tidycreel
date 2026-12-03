@@ -363,6 +363,7 @@ two_phase_rescale <- function(meas, total, v) {
 #' @keywords internal
 #' @noRd
 warn_two_phase_rescale <- function(measured, reported, what) {
+  noun <- if (identical(what, "Age")) "Aged" else "Measured" # nolint: object_usage_linter
   if (!is.finite(measured) || !is.finite(reported) || measured <= 0) {
     return(invisible(NULL))
   }
@@ -372,7 +373,7 @@ warn_two_phase_rescale <- function(measured, reported, what) {
   creel_warn(
     c(
       "!" = "{what} totals were scaled onto the season's estimated catch.",
-      "i" = "{if (identical(what, 'Age')) 'Aged' else 'Measured'} fish (interview-weighted): {format(measured, digits = 6)};
+      "i" = "{noun} fish (interview-weighted): {format(measured, digits = 6)};
              season catch: {format(reported, digits = 6)} -- a factor of
              {format(reported / measured, digits = 3)}.",
       "i" = "{.field estimate}, {.field se} and the confidence bounds describe the
@@ -411,7 +412,7 @@ warn_two_phase_rescale <- function(measured, reported, what) {
 #' aerial components shared by every row (GH #135, #150).
 #' @keywords internal
 #' @noRd
-effort_rows_vcov <- function(effort, se_E) {
+effort_rows_vcov <- function(effort, se_E) { # nolint: object_name_linter
   k <- length(se_E)
   vc <- effort$strata_vcov
   if (!is.null(vc) && identical(dim(vc), c(k, k))) {
@@ -682,7 +683,7 @@ warn_unmeasured_strata <- function(left_out, included, what, type) {
   if (length(left_out) == 0L) {
     return(invisible(NULL))
   }
-  share <- sum(left_out) / (sum(left_out) + included)
+  share <- sum(left_out) / (sum(left_out) + included) # nolint: object_usage_linter
   verb <- if (identical(what, "Age")) "aged" else "measured" # nolint: object_usage_linter
   cap_verb <- if (identical(what, "Age")) "Age" else "Measure" # nolint: object_usage_linter
   detail <- paste0(names(left_out), " (", format(round(left_out), big.mark = ","), ")") # nolint: object_usage_linter
