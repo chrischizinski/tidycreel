@@ -133,6 +133,12 @@ print on every call.
   share some identical interview or count rows; shared data would make
   the result's SE too small.
 
+- `creel_warning_interview_weighting`:
+
+  Tier 1. Interviews are not self-weighting within the day, and the
+  catch rate changes when busy days are weighted up (see
+  [`check_interview_weighting()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_weighting.md)).
+
 - `creel_warning_zero_catch_excluded`:
 
   Tier 1. Trips that caught none of a species were left out, so the rate

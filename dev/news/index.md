@@ -1082,6 +1082,21 @@
   `cv_historical` is documented as the CV of the ratio’s per-interview
   residual.
 
+- New
+  [`check_interview_weighting()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_weighting.md)
+  checks whether interviews are self-weighting within the day
+  ([\#698](https://github.com/chrischizinski/tidycreel/issues/698)).
+  Every interview in a stratum has the same weight, so a fixed number of
+  interviews a day counts a busy day no more than a quiet one, and when
+  rates differ between busy and quiet days the rate is biased (about +20
+  percent in a simulation). The check compares interviews with each
+  day’s count, computes the rate with second-stage weights beside the
+  equal-weight one, and flags strata where the interview fraction is
+  uneven and the two rates differ by more than two standard errors of
+  their difference. The catch, harvest and release rate help pages state
+  the assumption in a new section, “Rates within a day”. Estimates are
+  unchanged.
+
 - [`check_interview_coverage()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_coverage.md)
   accepts `periods` and `fishing_hours` that vary by date, such as the
   output of

@@ -192,6 +192,8 @@ check data completeness, and inspect estimate output.
 - [`check_interview_coverage()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_coverage.md)
   : Check whether the interviews can represent the fishing the counts
   measured
+- [`check_interview_weighting()`](https://chrischizinski.com/tidycreel/dev/reference/check_interview_weighting.md)
+  : Check whether interviews are self-weighting within each day
 - [`compare_variance()`](https://chrischizinski.com/tidycreel/dev/reference/compare_variance.md)
   : Compare Taylor linearization vs. replicate variance for creel
   estimates
