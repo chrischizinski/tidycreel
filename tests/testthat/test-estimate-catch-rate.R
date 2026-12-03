@@ -4298,3 +4298,67 @@ test_that("a threshold that keeps some trips still estimates", {
   expect_gt(result$mor_n_truncated, 0)
   expect_true(is.finite(result$estimates$estimate))
 })
+
+# GH #694: interviews with missing effort are excluded, as the warning says ----
+
+cpue_na_effort_designs <- function() {
+  cal <- make_test_calendar_cpue()
+  counts <- data.frame(
+    date = cal$date, day_type = cal$day_type,
+    effort_hours = c(12, 15, 11, 14, 60, 55, 70, 65)
+  )
+  build <- function(iv) {
+    d <- creel_design(cal, date = date, strata = day_type) # nolint: object_usage_linter
+    d <- suppressWarnings(suppressMessages(add_counts(d, counts))) # nolint: object_usage_linter
+    suppressWarnings(add_interviews(
+      d, iv,
+      catch = catch_total, effort = hours_fished, harvest = catch_kept,
+      trip_status = trip_status, trip_duration = trip_duration
+    )) # nolint: object_usage_linter
+  }
+  iv <- make_test_interviews()
+  stopifnot(!any(iv$hours_fished == 0)) # no zero-effort row: that path rebuilt already
+  with_na <- iv
+  with_na$hours_fished[3] <- NA
+  list(with_na = build(with_na), without = build(iv[-3, ]))
+}
+
+test_that("one missing-effort interview is excluded, not turned into an NA rate (GH #694)", {
+  d <- cpue_na_effort_designs()
+  expect_warning(
+    got <- estimate_catch_rate(d$with_na),
+    class = "creel_warning_effort_excluded"
+  )
+  ref <- suppressWarnings(estimate_catch_rate(d$without))
+  # The rate is the one computed without that row, not NA: the warning said
+  # the row was excluded, and the survey the ratio ran on still held it.
+  expect_true(is.finite(got$estimates$estimate))
+  expect_equal(got$estimates$estimate, ref$estimates$estimate, tolerance = 1e-10)
+  expect_equal(got$estimates$se, ref$estimates$se, tolerance = 1e-10)
+  expect_identical(got$estimates$n, ref$estimates$n)
+})
+
+test_that("grouped catch rate also excludes a missing-effort interview (GH #694)", {
+  d <- cpue_na_effort_designs()
+  got <- suppressWarnings(estimate_catch_rate(d$with_na, by = day_type))
+  ref <- suppressWarnings(estimate_catch_rate(d$without, by = day_type))
+  expect_true(all(is.finite(got$estimates$estimate)))
+  expect_equal(got$estimates$estimate, ref$estimates$estimate, tolerance = 1e-10)
+  expect_equal(got$estimates$se, ref$estimates$se, tolerance = 1e-10)
+})
+
+test_that("release rate shares the fix (GH #694)", {
+  # Release rate runs the same helpers on the released-catch column, so a
+  # missing-effort interview turned it NA too.
+  d <- make_sectioned_species_design(48L)
+  d[["sections"]] <- NULL
+  ref <- suppressMessages(suppressWarnings(estimate_release_rate(d)))
+  eff <- d$angler_effort_col
+  d$interviews[[eff]][1] <- NA
+  d$interview_survey <- build_interview_survey( # nolint: object_usage_linter
+    d$interviews, strata = stats::reformulate(d$strata_cols)
+  )
+  got <- suppressMessages(suppressWarnings(estimate_release_rate(d)))
+  expect_true(is.finite(got$estimates$estimate))
+  expect_identical(got$estimates$n, ref$estimates$n - 1L)
+})
