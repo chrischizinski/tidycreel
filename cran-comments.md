@@ -18,13 +18,20 @@ There are none on CRAN
 ## Test environments
 
 - macOS 27.2.1, aarch64-apple-darwin (local), R 4.6.2 (2026-10-29)
-- win-builder, R-devel: TODO (fill from devtools::check_win_devel())
+- win-builder, R Under development (unstable) (2026-12-09 r91045 ucrt),
+  x86_64-w64-mingw32
 - ubuntu-latest (with the PDF reference manual), macOS-latest, windows-latest
   (GitHub Actions), R release
 
 ## R CMD check results
 
-TODO: fill from `just release-check` and win-builder. Explain every NOTE.
+win-builder (R-devel): Status OK (0 errors | 0 warnings | 0 notes); check time
+447 s.
+
+Local (`R CMD check --as-cran`, reference manual enabled): 0 errors | 0 warnings
+| 1 note. The note is `Skipping checking HTML validation: 'tidy' doesn't look
+like recent enough HTML Tidy`. It comes from the HTML Tidy version on the local
+machine, not from anything in the package.
 
 ## Notes for the reviewer
 
