@@ -69,7 +69,8 @@ used <- c(
   "River Carpsucker",    # v5.2.0
   "Blue Catfish",        # v6.0.0
   "Goldeye",             # v7.0.0 -- a repeat of v2.2.0, see note below
-  "Mooneye"              # v8.0.0
+  "Mooneye",             # v8.0.0
+  "Longnose Gar"         # v9.0.0
 )
 # "Sauger" names two releases because it was drawn again for v3.1.0 while this
 # vector still stopped at v3.0.0. Left as-is: the duplicate is already in the
