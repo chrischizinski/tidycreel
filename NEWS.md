@@ -1,4 +1,4 @@
-# tidycreel (development version)
+# tidycreel 9.0.0 "Longnose Gar"
 
 ## Repository
 
