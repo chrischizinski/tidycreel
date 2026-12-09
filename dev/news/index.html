@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">tidycreel</a>
 
-    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">8.0.0.9000</small>
+    <small class="nav-text text-danger me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="In-development version">9.0.0.9000</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -73,12 +73,15 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="tidycreel-development-version">tidycreel (development version)<a class="anchor" aria-label="anchor" href="#tidycreel-development-version"></a></h2>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="9.0.0" id="tidycreel-900-longnose-gar">tidycreel 9.0.0 “Longnose Gar”<a class="anchor" aria-label="anchor" href="#tidycreel-900-longnose-gar"></a></h2>
 <div class="section level3">
-<h3 id="repository-development-version">Repository<a class="anchor" aria-label="anchor" href="#repository-development-version"></a></h3>
+<h3 id="repository-9-0-0">Repository<a class="anchor" aria-label="anchor" href="#repository-9-0-0"></a></h3>
 <ul><li>tidycreel.connect has moved out of this repository into its own, <a href="https://github.com/chrischizinski/tidycreel.connect" class="external-link uri">https://github.com/chrischizinski/tidycreel.connect</a>, with its history and open issues. Install it with <code>pak::pak("chrischizinski/tidycreel.connect")</code>; the old <code>subdir = "tidycreel.connect"</code> install no longer works.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="breaking-changes-development-version">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-development-version"></a></h3>
+<h3 id="breaking-changes-9-0-0">Breaking changes<a class="anchor" aria-label="anchor" href="#breaking-changes-9-0-0"></a></h3>
 <ul><li>
 <p><code><a href="../reference/est_length_distribution.html">est_length_distribution()</a></code> and <code><a href="../reference/est_age_distribution.html">est_age_distribution()</a></code> describe the season’s catch, stratum by stratum (<a href="https://github.com/chrischizinski/tidycreel/issues/696" class="external-link">#696</a>). Each stratum’s measured composition is scaled onto that stratum’s season catch (its effort times its complete-trip ratio-of-means rate), and the strata are summed. They scaled the pooled interviews onto the interviewed catch, which weighted each stratum by how heavily it was interviewed rather than by how much it was fished: on a simulated season with weekdays interviewed four times as heavily as they were fished, the mean length was 325 mm against a true 400 mm, and 399.9 mm now. What changes:</p>
 <ul><li>
@@ -263,7 +266,7 @@
 <li><p>An effort total that combines count units whose within-day variance was supplied as a sum of squares (<code>prep_counts_*()</code> output with <code>unit_cols</code>) is now an error instead of an understated SE (<a href="https://github.com/chrischizinski/tidycreel/issues/373" class="external-link">#373</a>). Report <code>by</code> the unit column, or attach the raw counts with <code>count_time_col</code>.</p></li>
 </ul></div>
 <div class="section level3">
-<h3 id="deprecated-development-version">Deprecated<a class="anchor" aria-label="anchor" href="#deprecated-development-version"></a></h3>
+<h3 id="deprecated-9-0-0">Deprecated<a class="anchor" aria-label="anchor" href="#deprecated-9-0-0"></a></h3>
 <ul><li>
 <code><a href="../reference/adjust_nonresponse.html">adjust_nonresponse()</a></code> is deprecated: it does not change any estimate, and never has (<a href="https://github.com/chrischizinski/tidycreel/issues/633" class="external-link">#633</a>). Response rates of 0.5 on weekdays and 0.9 on weekends left the catch rate, total catch and effort identical. It now warns on every call and will be removed in a later major release.
 <ul><li>The count-side branch read a design field no step sets (<code>counts_survey</code>; <code><a href="../reference/add_counts.html">add_counts()</a></code> stores <code>survey</code>), so it never ran. An instantaneous count has no respondent, so there is no count-side nonresponse to adjust.</li>
@@ -272,7 +275,7 @@
 Record refusals with <code>add_interviews(refused = )</code> and report them with <code><a href="../reference/summarize_refusals.html">summarize_refusals()</a></code>. The diagnostics the function attaches are still returned.</li>
 </ul></div>
 <div class="section level3">
-<h3 id="new-features-development-version">New features<a class="anchor" aria-label="anchor" href="#new-features-development-version"></a></h3>
+<h3 id="new-features-9-0-0">New features<a class="anchor" aria-label="anchor" href="#new-features-9-0-0"></a></h3>
 <ul><li><p>The CPUE planners account for interviews clustered on days (<a href="https://github.com/chrischizinski/tidycreel/issues/699" class="external-link">#699</a>). <code><a href="../reference/creel_n_cpue.html">creel_n_cpue()</a></code>, <code>cv_from_n(type = "cpue")</code>, <code><a href="../reference/creel_power.html">creel_power()</a></code> and <code><a href="../reference/power_creel.html">power_creel()</a></code> take a <code>deff</code> argument, the design effect of the catch rate. They treated every interview as independent, while the rate <code><a href="../reference/estimate_catch_rate.html">estimate_catch_rate()</a></code> reports clusters interviews on the sampled day, so when catch rates vary from day to day a plan promised more precision than the estimate later reported: on a simulated season with a design effect of 4, a plan for a CV of 0.10 delivered 0.24. The default <code>deff = 1</code> keeps existing plans unchanged. New <code><a href="../reference/creel_deff_cpue.html">creel_deff_cpue()</a></code> measures <code>deff</code>, with <code>cv_catch</code>, <code>cv_effort</code> and <code>rho</code>, from a pilot or earlier season’s design, one row per stratum: a rate pooled across strata also carries the counts’ effort variance, which more interviews do not reduce. <code><a href="../reference/creel_power.html">creel_power()</a></code>’s <code>cv_historical</code> is documented as the CV of the ratio’s per-interview residual.</p></li>
 <li><p>New <code><a href="../reference/check_interview_weighting.html">check_interview_weighting()</a></code> checks whether interviews are self-weighting within the day (<a href="https://github.com/chrischizinski/tidycreel/issues/698" class="external-link">#698</a>). Every interview in a stratum has the same weight, so a fixed number of interviews a day counts a busy day no more than a quiet one, and when rates differ between busy and quiet days the rate is biased (about +20 percent in a simulation). The check compares interviews with each day’s count, computes the rate with second-stage weights beside the equal-weight one, and flags strata where the interview fraction is uneven and the two rates differ by more than two standard errors of their difference. The catch, harvest and release rate help pages state the assumption in a new section, “Rates within a day”. Estimates are unchanged.</p></li>
 <li><p>Totals with <code>rate_groups</code> warn when a group’s strata do not share one rate (<a href="https://github.com/chrischizinski/tidycreel/issues/697" class="external-link">#697</a>). A group pools its strata’s interviews with equal weights, so when their rates differ and they were interviewed out of proportion to how much they were fished, the group’s rate leans toward the heavily interviewed strata: -59 percent on a simulated season. The warning (<code>creel_warning_rate_group_heterogeneous</code>) fires when a Wald test finds the strata’s rates differ and the group’s rate is more than 10 percent from the effort-weighted one, both on the all-species ratio of means whatever estimator the total uses. Estimates are unchanged.</p></li>
@@ -423,7 +426,7 @@ Record refusals with <code>add_interviews(refused = )</code> and report them wit
 <li><p><code><a href="../reference/add_lengths.html">add_lengths()</a></code> gains <code>release_bin_unit</code> (<code>"mm"</code>, <code>"cm"</code>, <code>"inch"</code>) and <code>release_bin_width</code> so binned release lengths recorded as <strong>inch groups</strong> (<code>"12"</code>, with a count) can be used (<a href="https://github.com/chrischizinski/tidycreel/issues/372" class="external-link">#372</a>). A single-value label is the bin’s lower bound; bins are converted to mm before they meet harvest lengths. <code><a href="../reference/summarize_length_freq.html">summarize_length_freq()</a></code> and <code><a href="../reference/est_length_distribution.html">est_length_distribution()</a></code> now share one parser; a single-value label used to crash both with “subscript out of bounds”, and an unparseable label now gets the package’s own error.</p></li>
 </ul></div>
 <div class="section level3">
-<h3 id="bug-fixes-development-version">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<h3 id="bug-fixes-9-0-0">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-9-0-0"></a></h3>
 <ul><li><p><code><a href="../reference/estimate_catch_rate.html">estimate_catch_rate()</a></code> and <code><a href="../reference/estimate_release_rate.html">estimate_release_rate()</a></code>, and the totals built on them, exclude interviews with missing effort, as their warning says (<a href="https://github.com/chrischizinski/tidycreel/issues/694" class="external-link">#694</a>). The rows were dropped from the data but not from the survey the ratio ran on, so one missing value turned the rate into <code>NA</code>. A design with zero-effort interviews too was already right; harvest rates were never affected.</p></li>
 <li>
 <p><code><a href="../reference/combine_estimates.html">combine_estimates()</a></code> and <code><a href="../reference/compare_estimates.html">compare_estimates()</a></code> compare counts as they were observed, not as scaled by the period length (<a href="https://github.com/chrischizinski/tidycreel/issues/732" class="external-link">#732</a>). <code>add_counts( period_length_col = )</code> stores each count multiplied by its T_d, so one count series attached under two period lengths matched nothing. Its two estimates were then combined as independent, with an SE that left out the covariance of the shared counts. Two cases:</p>
