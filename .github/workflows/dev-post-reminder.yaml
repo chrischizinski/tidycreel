@@ -39,6 +39,6 @@ jobs:
             echo "- [ ] Email \`[dev] tidycreel development update, $month\` to tidycreel-announce@googlegroups.com: three to five lines and the post link"
             echo "- [ ] Close this issue"
             echo
-            echo "If a CRAN release goes out this month, its \`[CRAN]\` email (CONTRIBUTING.md, release step 6) can cover the same ground; close this issue with a note instead."
+            echo "If a CRAN release goes out this month, its \`[CRAN]\` email (CONTRIBUTING.md, release step 7) can cover the same ground; close this issue with a note instead."
           } > body.md
           gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body-file body.md --label documentation
