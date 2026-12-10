@@ -293,14 +293,17 @@
 <li>
 <code>just release-check</code>. This runs the submission guard’s dry run and <code>R CMD check --as-cran</code>. Every NOTE it reports must be explained in <code>cran-comments.md</code>. Then run <code><a href="https://devtools.r-lib.org/reference/check_win.html" class="external-link">devtools::check_win_devel()</a></code> and record its result in <code>cran-comments.md</code>.</li>
 <li>Submit, interactively: <code>source("scripts/cran-submit.R"); cran_submit("~/Dev/tidycreel-submit")</code>. Never use the CRAN web form, and never submit from <code>main</code>.</li>
-<li>Once CRAN shows the version as published, run <code>just release-accepted 9.0.0</code>.
-<ul><li>It tags the submitted commit and publishes the GitHub release from the NEWS section.</li>
-<li>It moves roadmap items from “Done (in dev version)” to “Released (on CRAN)”, but only those closed before the release branch left <code>main</code>: anything merged later is in the development version, not this release. A patch release moves nothing new; move its cherry-picked fixes by hand.</li>
+<li>Once CRAN shows the version as published, write the announcement: a short markdown summary that leads with what changes users’ numbers, then what now refuses, other visible changes and new features, and ends with links to the release and NEWS. It is the Discussions post and the email body. Keep it well under 65,536 characters, the most a discussion holds.</li>
+<li>Run <code>just release-accepted 9.0.0 "" path/to/announcement.md</code>.
+<ul><li>It tags the submitted commit and publishes the GitHub release from the NEWS section. GitHub release notes hold 125,000 characters, so a longer section has whole subsections replaced by links to NEWS: bug fixes first, then new features, breaking changes last. It says which, and it refuses before tagging if even that does not fit. To write the notes yourself, pass the file as the second argument.</li>
+<li>It posts the announcement in Discussions, under Announcements, and links it from the top of the release notes. If that step fails, the release stays published and the message gives the call to retry; with no announcement file it posts nothing.</li>
+<li>It moves roadmap items from “Done (in dev version)” to “Released (on CRAN)”, but only those closed before the release branch left <code>main</code>, or closed later by a commit in it (a merge closes its issue a moment after its own timestamp): anything merged later is in the development version, not this release. A patch release moves nothing new; move its cherry-picked fixes by hand.</li>
 <li>It opens a <code>chore/post-release-9.0.0</code> branch on <code>main</code>, with the released NEWS entries moved out of the development section, the version set to <code>9.0.0.9000</code>, and <code>CITATION.cff</code> and <code>CRAN-SUBMISSION</code> updated.</li>
 <li>Review that branch and open its PR.</li>
 </ul></li>
-<li>Email the release to <a href="mailto:tidycreel-announce@googlegroups.com" class="email">tidycreel-announce@googlegroups.com</a>, subject <code>[CRAN] tidycreel 9.0.0</code>, with the NEWS section as the body. Say whether any estimate changes. Development digests go to the same list monthly, subject <code>[dev] ...</code>.</li>
-</ol><p><code>.github/workflows/cran-checks.yaml</code> reads CRAN’s own check results every Monday. If any platform is not OK, or CRAN has set a deadline, it opens an issue titled “CRAN checks are not all OK”, or updates the one already open. Close the issue once CRAN shows OK.</p>
+<li>Email the announcement to <a href="mailto:tidycreel-announce@googlegroups.com" class="email">tidycreel-announce@googlegroups.com</a>, subject <code>[CRAN] tidycreel 9.0.0</code>, with a link to the discussion. Say whether any estimate changes. Development digests go to the same list monthly, subject <code>[dev] ...</code>.</li>
+</ol><p>The helpers’ own tests: <code>Rscript -e 'testthat::test_file("scripts/tests/test-release.R")'</code>.</p>
+<p><code>.github/workflows/cran-checks.yaml</code> reads CRAN’s own check results every Monday. If any platform is not OK, or CRAN has set a deadline, it opens an issue titled “CRAN checks are not all OK”, or updates the one already open. Close the issue once CRAN shows OK.</p>
 <p><code>.github/workflows/dev-post-reminder.yaml</code> opens an issue titled “Monthly dev update: <month>” on the 1st of each month, with the checklist for the development blog post and the <code>[dev]</code> email. Close it once both are out.</month></p>
 </div>
 </div>
