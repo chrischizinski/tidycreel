@@ -249,21 +249,38 @@ and they refuse when something a person has to do is undone.
 4. Submit, interactively:
    `source("scripts/cran-submit.R"); cran_submit("~/Dev/tidycreel-submit")`.
    Never use the CRAN web form, and never submit from `main`.
-5. Once CRAN shows the version as published, run `just release-accepted 9.0.0`.
+5. Once CRAN shows the version as published, write the announcement: a short
+   markdown summary that leads with what changes users' numbers, then what
+   now refuses, other visible changes and new features, and ends with links
+   to the release and NEWS. It is the Discussions post and the email body.
+   Keep it well under 65,536 characters, the most a discussion holds.
+6. Run `just release-accepted 9.0.0 "" path/to/announcement.md`.
    - It tags the submitted commit and publishes the GitHub release from the
-     NEWS section.
+     NEWS section. GitHub release notes hold 125,000 characters, so a longer
+     section has whole subsections replaced by links to NEWS: bug fixes
+     first, then new features, breaking changes last. It says which, and it
+     refuses before tagging if even that does not fit. To write the notes
+     yourself, pass the file as the second argument.
+   - It posts the announcement in Discussions, under Announcements, and
+     links it from the top of the release notes. If that step fails, the
+     release stays published and the message gives the call to retry; with
+     no announcement file it posts nothing.
    - It moves roadmap items from "Done (in dev version)" to "Released (on
-     CRAN)", but only those closed before the release branch left `main`:
-     anything merged later is in the development version, not this release.
-     A patch release moves nothing new; move its cherry-picked fixes by hand.
+     CRAN)", but only those closed before the release branch left `main`, or
+     closed later by a commit in it (a merge closes its issue a moment after
+     its own timestamp): anything merged later is in the development version,
+     not this release. A patch release moves nothing new; move its
+     cherry-picked fixes by hand.
    - It opens a `chore/post-release-9.0.0` branch on `main`, with the
      released NEWS entries moved out of the development section, the version
      set to `9.0.0.9000`, and `CITATION.cff` and `CRAN-SUBMISSION` updated.
    - Review that branch and open its PR.
-6. Email the release to <tidycreel-announce@googlegroups.com>, subject
-   `[CRAN] tidycreel 9.0.0`, with the NEWS section as the body. Say whether
-   any estimate changes. Development digests go to the same list monthly,
+7. Email the announcement to <tidycreel-announce@googlegroups.com>, subject
+   `[CRAN] tidycreel 9.0.0`, with a link to the discussion. Say whether any
+   estimate changes. Development digests go to the same list monthly,
    subject `[dev] ...`.
+
+The helpers' own tests: `Rscript -e 'testthat::test_file("scripts/tests/test-release.R")'`.
 
 `.github/workflows/cran-checks.yaml` reads CRAN's own check results every
 Monday. If any platform is not OK, or CRAN has set a deadline, it opens an

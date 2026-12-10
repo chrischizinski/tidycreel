@@ -202,14 +202,190 @@ release_check <- function(path = "~/Dev/tidycreel-submit") {
   invisible(res)
 }
 
+# GitHub's size limits, in characters. Above them the API answers HTTP 422 and
+# creates nothing. The 9.0.0 NEWS section alone was 156,166 characters (#748).
+release_limits <- list(release = 125000L, discussion = 65536L)
+
+# Run gh with stdout and stderr kept apart. gh writes hints to stderr -- `gh
+# api repos/OWNER/REPO/pulls/N` adds "hint: if you need to wait for this pull
+# request ..." -- and merged into stdout that hint broke the JSON parse of the
+# board step for 9.0.0 (#748).
+release_gh <- function(...) {
+  err_file <- tempfile()
+  on.exit(unlink(err_file))
+  out <- suppressWarnings(system2("gh", shQuote(c(...)), stdout = TRUE, stderr = err_file))
+  status <- attr(out, "status")
+  err <- if (file.exists(err_file)) readLines(err_file, warn = FALSE) else character()
+  list(ok = is.null(status) || identical(as.integer(status), 0L),
+       out = paste(out, collapse = "\n"), err = paste(err, collapse = "\n"))
+}
+
+release_gh_json <- function(...) {
+  r <- release_gh(...)
+  if (!r$ok) stop("gh ", paste(c(...)[1:2], collapse = " "), " failed: ", r$err, call. = FALSE)
+  jsonlite::fromJSON(r$out, simplifyVector = FALSE)
+}
+
+# A text file as one string with LF line ends and no trailing newline. The
+# discussion body is measured AND sent in this form, so a file at the limit
+# plus a trailing newline or CRLF line ends cannot pass the check and then be
+# refused by GitHub after the release is out.
+release_read_text <- function(file, what) {
+  if (!file.exists(file)) release_refuse(what, " '", file, "' does not exist.")
+  paste(readLines(file, warn = FALSE), collapse = "\n")
+}
+
+# GitHub's anchor for a markdown heading: lower case, punctuation other than
+# `-` and `_` dropped, spaces to hyphens. In NEWS.md at the release tag the
+# released section comes first, so the first heading of a name is its own.
+release_anchor <- function(heading) {
+  x <- tolower(trimws(sub("^#+", "", heading)))
+  gsub(" ", "-", gsub("[^a-z0-9 _-]", "", x))
+}
+
+# Release notes from a NEWS section (its `# ` heading first), cut to fit
+# `limit`. Whole `## ` subsections give way to one line linking the same
+# heading in NEWS.md at the tag: bug fixes first, then new features, then any
+# other, breaking changes last, because they are what a reader of the release
+# must not miss. NULL when even that does not fit. `reserve` keeps room for the
+# discussion link that release_discussion() puts on top.
+release_notes_body <- function(section, news_url, limit = release_limits$release, reserve = 0L) {
+  lines <- section[-1]
+  footer <- sprintf("Full notes: [NEWS.md](%s).", news_url)
+  starts <- grep("^## ", lines)
+  pre <- if (length(starts)) lines[seq_len(starts[1] - 1L)] else lines
+  subs <- Map(function(s, e) lines[s:e], starts, c(starts[-1] - 1L, length(lines))[seq_along(starts)])
+  parts <- c(list(pre), subs)
+  build <- function(p) paste(c(unlist(p), footer), collapse = "\n")
+  fits <- function(p) nchar(build(p)) + reserve <= limit
+  shortened <- character()
+  if (!fits(parts)) {
+    name <- vapply(subs, function(x) trimws(sub("^## ", "", x[1])), "")
+    rank <- ifelse(name == "Bug fixes", 1L, ifelse(name == "New features", 2L,
+                   ifelse(name == "Breaking changes", 4L, 3L)))
+    for (i in order(rank, seq_along(rank))) {
+      n <- sum(grepl("^[*] ", subs[[i]]))
+      parts[[i + 1L]] <- c(subs[[i]][1], "",
+                           sprintf("%d entr%s, too many for a GitHub release: see [%s in NEWS.md](%s#%s).",
+                                   n, if (n == 1L) "y" else "ies", name[i], news_url,
+                                   release_anchor(subs[[i]][1])), "")
+      shortened <- c(shortened, name[i])
+      if (fits(parts)) break
+    }
+    if (!fits(parts)) return(NULL)
+  }
+  list(body = build(parts), shortened = shortened)
+}
+
+# Did an item closed at `closed_at` ship in a release whose branch left main at
+# `cut`? Closed by then: yes. Closed later: only when the commit that closed it
+# is in the release branch. A "closes #N" merge closes its issue a second or
+# two after the merge commit's own time, so the time rule alone left #696 out
+# of 9.0.0, though its fix (#746) was the cut commit itself (#748).
+release_item_shipped <- function(closed_at, cut, closer_sha, in_release) {
+  if (closed_at <= cut) return(TRUE)
+  !is.null(closer_sha) && !is.na(closer_sha) && nzchar(closer_sha) && isTRUE(in_release(closer_sha))
+}
+
+# The commit that closed an issue: the merge commit of the pull request that
+# closed it, or the commit itself. The REST `closed` event has commit_id NULL
+# for a PR-closed issue (checked on #696), so this asks GraphQL. NULL when the
+# issue was closed by hand.
+release_issue_closer <- function(repository, number) {
+  own <- strsplit(repository, "/", fixed = TRUE)[[1]]
+  q <- sprintf(paste0('{repository(owner:"%s",name:"%s"){issue(number:%s){timelineItems(',
+                      'itemTypes:[CLOSED_EVENT],last:1){nodes{... on ClosedEvent{closer{__typename ',
+                      '... on PullRequest{mergeCommit{oid}} ... on Commit{oid}}}}}}}}'), own[1], own[2], number)
+  r <- release_gh("api", "graphql", "-f", paste0("query=", q))
+  if (!r$ok) {
+    message("  Could not look up what closed ", repository, "#", number, " (gh said: ", r$err,
+            "); it is left in Done. Check it and move it by hand if it shipped.")
+    return(NULL)
+  }
+  nodes <- jsonlite::fromJSON(r$out, simplifyVector = FALSE)$data$repository$issue$timelineItems$nodes
+  if (!length(nodes) || is.null(nodes[[1]]$closer)) return(NULL)
+  cl <- nodes[[1]]$closer
+  if (identical(cl$`__typename`, "PullRequest")) cl$mergeCommit$oid else cl$oid
+}
+
+#' Post the release to the repository's Discussions, in `category`, and link the
+#' discussion from the top of the GitHub release notes.
+#'
+#' The body is `discussion_file`, written by a person: a short summary of what
+#' changes users' numbers, as in the [CRAN] email, never the NEWS section, which
+#' would not fit (a discussion holds 65,536 characters). Idempotent: a
+#' discussion with the same title is reused and an existing link is left alone,
+#' so it is safe to run again after a failure.
+release_discussion <- function(version, discussion_file, repo = "chrischizinski/tidycreel",
+                               category = "Announcements", dry_run = FALSE) {
+  release_check_version(version)
+  tag <- paste0("v", version)
+  body <- release_read_text(discussion_file, "discussion_file")
+  if (nchar(body) > release_limits$discussion) {
+    release_refuse("discussion_file is ", nchar(body), " characters; a GitHub discussion holds ",
+                   release_limits$discussion, ". Post a summary and link the release.")
+  }
+  if (dry_run) {
+    message("[dry run] would post a ", nchar(body), "-character discussion in '", category,
+            "' and link it from the ", tag, " release notes.")
+    return(invisible(NULL))
+  }
+  rel <- release_gh_json("api", sprintf("repos/%s/releases/tags/%s", repo, tag))
+  rel_body <- if (is.null(rel$body)) "" else rel$body
+  title <- paste(rel$name, "is on CRAN")
+  own <- strsplit(repo, "/", fixed = TRUE)[[1]]
+  q <- sprintf(paste0('{repository(owner:"%s",name:"%s"){id discussionCategories(first:25){nodes{id name}} ',
+                      'discussions(first:50,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number title url}}}}'),
+               own[1], own[2])
+  info <- release_gh_json("api", "graphql", "-f", paste0("query=", q))$data$repository
+  cat_node <- Filter(function(x) identical(x$name, category), info$discussionCategories$nodes)
+  if (length(cat_node) != 1L) release_refuse("no Discussions category named '", category, "' in ", repo, ".")
+  found <- Filter(function(x) identical(x$title, title), info$discussions$nodes)
+  if (length(found)) {
+    d <- found[[1]]
+    message("Discussion #", d$number, " already exists; left alone.")
+  } else {
+    body_file <- tempfile(fileext = ".md")
+    on.exit(unlink(body_file), add = TRUE)
+    writeLines(body, body_file, sep = "", useBytes = TRUE)
+    m <- paste0("mutation($r:ID!,$c:ID!,$t:String!,$b:String!){createDiscussion(input:",
+                "{repositoryId:$r,categoryId:$c,title:$t,body:$b}){discussion{number url}}}")
+    d <- release_gh_json("api", "graphql", "-f", paste0("query=", m), "-f", paste0("r=", info$id),
+                         "-f", paste0("c=", cat_node[[1]]$id), "-f", paste0("t=", title),
+                         "-F", paste0("b=@", body_file))$data$createDiscussion$discussion
+    message("Posted discussion ", d$url)
+  }
+  if (grepl(d$url, rel_body, fixed = TRUE)) {
+    message("The ", tag, " release notes already link it.")
+  } else {
+    new_body <- paste0(sprintf("Questions and discussion: [#%s](%s).", d$number, d$url), "\n\n", rel_body)
+    if (nchar(new_body) > release_limits$release) {
+      message("Not linked from the release notes: they would exceed ", release_limits$release,
+              " characters. Add the link by hand.")
+    } else {
+      json <- tempfile(fileext = ".json")
+      jsonlite::write_json(list(body = new_body), json, auto_unbox = TRUE)
+      r <- release_gh("api", "-X", "PATCH", sprintf("repos/%s/releases/%s", repo, rel$id), "--input", json)
+      if (!r$ok) stop("could not link the discussion from the release notes: ", r$err, call. = FALSE)
+      message("Linked it from the top of the ", tag, " release notes.")
+    }
+  }
+  invisible(d$url)
+}
+
 #' After CRAN publishes `version`: tag the submitted commit, publish the GitHub
 #' release, and bring main's NEWS, DESCRIPTION, CITATION.cff and CRAN-SUBMISSION
 #' up to date on a new branch, UNCOMMITTED for review.
 #'
 #' Idempotent for the tag and the release: an existing one is reported, never
 #' replaced. `dry_run = TRUE` skips the CRAN check and every push and API call.
-release_accepted <- function(version, main_path = ".", notes_file = NULL, main_ref = "origin/main",
-                             dry_run = FALSE, repo = "chrischizinski/tidycreel") {
+#'
+#' The release notes are the NEWS section, with whole subsections replaced by
+#' links when it is too long for GitHub; `notes_file` replaces them outright.
+#' `discussion_file`, when given, is posted with release_discussion(). Both
+#' lengths are checked before the tag is pushed.
+release_accepted <- function(version, main_path = ".", notes_file = NULL, discussion_file = NULL,
+                             main_ref = "origin/main", dry_run = FALSE, repo = "chrischizinski/tidycreel") {
   release_check_version(version)
   main_path <- normalizePath(main_path, mustWork = TRUE)
   branch <- paste0("cran-", version)
@@ -243,7 +419,44 @@ release_accepted <- function(version, main_path = ".", notes_file = NULL, main_r
   section <- rel_news[sec$start:sec$end]
   title <- sub("^# ", "", heading)
 
-  # Before anything is pushed: main's NEWS must be sound to be updated after.
+  # Release notes, checked before anything is pushed: for 9.0.0 the tag went out
+  # and then GitHub refused the 156,166-character notes (#748).
+  news_url <- sprintf("https://github.com/%s/blob/%s/NEWS.md", repo, tag)
+  reserve <- if (is.null(discussion_file)) 0L else 200L
+  if (is.null(notes_file)) {
+    notes <- release_notes_body(section, news_url, reserve = reserve)
+    if (is.null(notes)) {
+      release_refuse("the NEWS ", version, " section does not fit in GitHub release notes (",
+                     release_limits$release, " characters) even with every subsection linked; ",
+                     "write them by hand and pass notes_file.")
+    }
+    body <- notes$body
+    if (length(notes$shortened)) {
+      message("Release notes: the NEWS section is over GitHub's ", release_limits$release,
+              "-character limit, so these subsections are linked, not listed: ",
+              paste(notes$shortened, collapse = ", "), ".")
+    }
+  } else {
+    body <- release_read_text(notes_file, "notes_file")
+    if (nchar(body) + reserve > release_limits$release) {
+      release_refuse("notes_file is ", nchar(body), " characters; GitHub release notes hold ",
+                     release_limits$release, if (reserve) " less room for the discussion link" else "", ".")
+    }
+  }
+  if (!is.null(discussion_file)) {
+    n <- nchar(release_read_text(discussion_file, "discussion_file"))
+    if (n > release_limits$discussion) {
+      release_refuse("discussion_file is ", n, " characters; a GitHub discussion holds ",
+                     release_limits$discussion, ".")
+    }
+  }
+
+  # Before anything is pushed: main must be clean and its NEWS sound, to be
+  # updated after. A dirty checkout used to be found only after the tag, the
+  # release and the board had all gone out.
+  if (length(release_git(main_path, "status", "--porcelain", "--untracked-files=no")) > 0L) {
+    release_refuse("'", main_path, "' has uncommitted changes to tracked files; nothing was pushed.")
+  }
   release_check_released_section(release_git(main_path, "show", paste0(main_ref, ":NEWS.md")), main_path)
 
   # Tag ----------------------------------------------------------------------
@@ -259,13 +472,6 @@ release_accepted <- function(version, main_path = ".", notes_file = NULL, main_r
   }
 
   # GitHub release -----------------------------------------------------------
-  body <- if (is.null(notes_file)) {
-    paste(c(section[-1],
-            sprintf("Full notes: [NEWS.md](https://github.com/%s/blob/%s/NEWS.md).", repo, tag)),
-          collapse = "\n")
-  } else {
-    paste(readLines(notes_file), collapse = "\n")
-  }
   have_release <- !dry_run && identical(
     suppressWarnings(system2("gh", c("api", sprintf("repos/%s/releases/tags/%s", repo, tag), "--silent"),
                              stdout = FALSE, stderr = FALSE)), 0L)
@@ -279,26 +485,38 @@ release_accepted <- function(version, main_path = ".", notes_file = NULL, main_r
     jsonlite::write_json(list(tag_name = tag, name = title,
                               body = body, draft = FALSE, prerelease = FALSE, make_latest = "true"),
                          json, auto_unbox = TRUE)
-    out <- suppressWarnings(system2("gh", c("api", "-X", "POST", sprintf("repos/%s/releases", repo),
-                                            "--input", json, "--jq", ".html_url"), stdout = TRUE, stderr = TRUE))
-    status <- attr(out, "status")
-    if (!is.null(status) && status != 0L) {
+    r <- release_gh("api", "-X", "POST", sprintf("repos/%s/releases", repo),
+                    "--input", json, "--jq", ".html_url")
+    if (!r$ok) {
       release_refuse("GitHub did not create the release; main was not updated. gh said:\n",
-                     paste(out, collapse = "\n"), "\nRe-run once fixed: the tag is kept and is not re-pushed.")
+                     r$err, "\nRe-run once fixed: the tag is kept and is not re-pushed.")
     }
-    message("Published ", out)
+    message("Published ", r$out)
+  }
+
+  # Discussion ---------------------------------------------------------------
+  # A failure here leaves the release published; it is reported, not fatal.
+  if (is.null(discussion_file)) {
+    message("No discussion_file: nothing posted to Discussions. Post later with release_discussion().")
+  } else {
+    tryCatch(
+      release_discussion(version, discussion_file, repo = repo, dry_run = dry_run),
+      error = function(e) {
+        message("The Discussions step did not finish: ", conditionMessage(e),
+                "\nThe release is published. Retry (it reuses a discussion already posted) with:\n",
+                '  source("scripts/release.R"); release_discussion("', version, '", "',
+                normalizePath(discussion_file), '")')
+      }
+    )
   }
 
   # Roadmap board -------------------------------------------------------------
   # Only what was closed before the release branch left main shipped in it.
   cut <- release_git(main_path, "merge-base", paste0("origin/", branch), main_ref)
   cut_time <- release_git(main_path, "show", "-s", "--format=%cI", cut)
-  release_board_released(cut_time, dry_run = dry_run)
+  release_board_released(cut_time, cut_sha = commit, path = main_path, dry_run = dry_run)
 
-  # main ---------------------------------------------------------------------
-  if (length(release_git(main_path, "status", "--porcelain", "--untracked-files=no")) > 0L) {
-    release_refuse("'", main_path, "' has uncommitted changes to tracked files; main was not updated.")
-  }
+  # main (checked clean before the tag) ---------------------------------------
   post <- paste0("chore/post-release-", version)
   if (dry_run) {
     message("[dry run] main is updated in the working tree only, on no new branch; `git restore` undoes it.")
@@ -373,19 +591,28 @@ release_accepted <- function(version, main_path = ".", notes_file = NULL, main_r
 #' An item in the "Done" column was merged into the development version, which
 #' is not the same as shipped: anything closed after the release branch left
 #' main is in Done but not in the release. So only items closed at or before
-#' `cut_time` (the release branch's merge-base with main) move. A patch release,
+#' `cut_time` (the release branch's merge-base with main) move, plus any item
+#' closed later by a commit that is in the release (`cut_sha`, the submitted
+#' commit, so a fix made on the release branch itself counts; checked in
+#' the checkout at `path`; see release_item_shipped()). A patch release,
 #' cut from an older branch, therefore moves nothing new; its cherry-picked
 #' fixes are moved by hand. Columns are matched by name prefix ("Done",
 #' "Released"), so the labels can be reworded on the board.
-release_board_released <- function(cut_time, owner = "chrischizinski", number = 2, dry_run = FALSE) {
+release_board_released <- function(cut_time, cut_sha = NULL, path = ".", owner = "chrischizinski",
+                                   number = 2, dry_run = FALSE) {
   gh_json <- function(...) {
-    out <- suppressWarnings(system2("gh", c(...), stdout = TRUE, stderr = TRUE))
-    status <- attr(out, "status")
-    if (!is.null(status) && status != 0L) {
-      message("Roadmap board not updated (gh said: ", paste(out, collapse = " "), "). Move items by hand.")
+    r <- release_gh(...)
+    if (!r$ok) {
+      message("Roadmap board not updated (gh said: ", r$err, "). Move items by hand.")
       return(NULL)
     }
-    jsonlite::fromJSON(paste(out, collapse = "\n"), simplifyVector = FALSE)
+    jsonlite::fromJSON(r$out, simplifyVector = FALSE)
+  }
+  if (!is.null(cut_sha)) path <- normalizePath(path, mustWork = TRUE)
+  in_release <- function(sha) {
+    !is.null(cut_sha) && identical(suppressWarnings(system2(
+      "git", c("-C", shQuote(path), "merge-base", "--is-ancestor", sha, cut_sha),
+      stdout = FALSE, stderr = FALSE)), 0L)
   }
   proj <- gh_json("project", "view", number, "--owner", owner, "--format", "json")
   fields <- gh_json("project", "field-list", number, "--owner", owner, "--format", "json")
@@ -408,7 +635,13 @@ release_board_released <- function(cut_time, owner = "chrischizinski", number = 
     closed <- gh_json("api", api)
     if (is.null(closed) || is.null(closed$closed_at)) next
     when <- as.POSIXct(closed$closed_at, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
-    if (when > cut) next
+    # The closing commit is looked up only for the few items closed after the cut.
+    closer <- if (when <= cut || is.null(cut_sha)) NULL else if (identical(c$type, "PullRequest")) {
+      if (is.null(closed$merged_at)) NULL else closed$merge_commit_sha
+    } else {
+      release_issue_closer(c$repository, c$number)
+    }
+    if (!release_item_shipped(when, cut, closer, in_release)) next
     if (!dry_run) {
       ok <- gh_json("project", "item-edit", "--id", it$id, "--project-id", proj$id,
                     "--field-id", status$id, "--single-select-option-id", rel[[1]]$id, "--format", "json")
@@ -420,7 +653,8 @@ release_board_released <- function(cut_time, owner = "chrischizinski", number = 
           length(in_done), " '", done[[1]]$name, "' item(s) to '", rel[[1]]$name, "'",
           if (length(moved)) paste0(": ", paste(moved, collapse = " ")) else "", ".")
   if (length(in_done) > length(moved)) {
-    message("  The rest closed after the release branch left main (", cut_time, "), so they are not in this release.")
+    message("  The rest closed after the release branch left main (", cut_time,
+            "), by no commit in it, so they are not in this release.")
   }
   invisible(moved)
 }

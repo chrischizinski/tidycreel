@@ -86,6 +86,8 @@ release-prep version name="" from="origin/main":
 release-check:
     Rscript -e 'source("scripts/release.R"); release_check()'
 
-# After CRAN publishes: tag, GitHub release, and the post-release PR for main.
-release-accepted version:
-    Rscript -e 'a <- commandArgs(TRUE); source("scripts/release.R"); release_accepted(a[1])' {{quote(version)}}
+# After CRAN publishes: tag, GitHub release, Discussions post, and the
+# post-release PR for main. notes = hand-written release notes (default: from
+# NEWS); announcement = markdown summary to post in Discussions (default: none).
+release-accepted version notes="" announcement="":
+    Rscript -e 'a <- commandArgs(TRUE); f <- function(x) if (nzchar(x)) x; source("scripts/release.R"); release_accepted(a[1], notes_file = f(a[2]), discussion_file = f(a[3]))' {{quote(version)}} {{quote(notes)}} {{quote(announcement)}}
