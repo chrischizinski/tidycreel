@@ -8,7 +8,7 @@ daylight_shifts(
   date,
   lat,
   lon,
-  tz,
+  tz = NULL,
   cutoffs = if (night) character(0) else "13:30",
   horizon = "sunset",
   night = FALSE
@@ -22,7 +22,10 @@ daylight_shifts(
 \item{lon}{Longitude in decimal degrees, positive east (so negative in the
 Americas).}
 
-\item{tz}{Time zone name, e.g. \code{"America/Chicago"} (see \code{\link[=OlsonNames]{OlsonNames()}}).}
+\item{tz}{Time zone name, e.g. \code{"America/Chicago"} (see \code{\link[=OlsonNames]{OlsonNames()}}).
+Defaults to \code{getOption("tidycreel.tz")}, never to the computer's own zone.
+When supplied explicitly while \code{tidycreel.tz} is unset, emits a
+once-per-session reminder showing how to set the option.}
 
 \item{cutoffs}{Clock times (\code{"HH:MM"}, local) that divide the day into
 shifts. One cutoff gives two shifts (AM: sunrise to cutoff; PM: cutoff to
@@ -67,7 +70,8 @@ exactly.
 
 Day length alone needs only latitude (\code{\link[=day_length]{day_length()}}), but \emph{where} a clock
 cutoff falls within the day also depends on longitude and the time zone,
-including daylight saving time, so all three are required here.
+including daylight saving time, so all three must be known (via \code{tz} or
+\code{options(tidycreel.tz)}).
 \code{\link[=day_length]{day_length()}} uses a different model (Forsythe et al. 1995) and is meant
 for simulation; the two can differ by a minute or two.
 }
