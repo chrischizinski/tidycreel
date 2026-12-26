@@ -8,7 +8,7 @@ daylight_shifts(
   date,
   lat,
   lon,
-  tz,
+  tz = NULL,
   cutoffs = if (night) character(0) else "13:30",
   horizon = "sunset",
   night = FALSE
@@ -22,7 +22,8 @@ daylight_shifts(
 \item{lon}{Longitude in decimal degrees, positive east (so negative in the
 Americas).}
 
-\item{tz}{Time zone name, e.g. \code{"America/Chicago"} (see \code{\link[=OlsonNames]{OlsonNames()}}).}
+\item{tz}{Time zone name, e.g. \code{"America/Chicago"} (see \code{\link[=OlsonNames]{OlsonNames()}}).
+Defaults to \code{getOption("tidycreel.tz")}, never to the computer's own zone.}
 
 \item{cutoffs}{Clock times (\code{"HH:MM"}, local) that divide the day into
 shifts. One cutoff gives two shifts (AM: sunrise to cutoff; PM: cutoff to

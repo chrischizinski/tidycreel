@@ -89,29 +89,44 @@ apply_day_start_arg <- function(calendar, day_start, call = rlang::caller_env())
   calendar
 }
 
-#' The time zone a design is read in
+tz_reminder_state <- new.env(parent = emptyenv())
+tz_reminder_state$reminded <- FALSE
+
+#' The time zone a design or shift calculation is read in
 #'
-#' Internal (GH #407). Order: the `tz` argument, then
+#' Internal (GH #407, #452). Order: the `tz` argument, then
 #' `options(tidycreel.tz)`, then an error. Never `Sys.timezone()`: that is the
-#' analyst's computer, not the water. Only night designs ask for one.
+#' analyst's computer, not the water.
+#'
+#' When a call supplies a valid `tz` while `tidycreel.tz` is unset, reminds the
+#' user once per session how to set the option.
 #'
 #' @keywords internal
 #' @noRd
-resolve_design_tz <- function(tz, call = rlang::caller_env()) {
-  if (is.null(tz)) tz <- getOption("tidycreel.tz")
+resolve_design_tz <- function(tz,
+                              what = "A night design",
+                              detail = paste(
+                                "Shift lengths across a daylight-saving change,",
+                                "and times given as POSIXct, are read in it."
+                              ),
+                              class = "creel_error_night_tz_required",
+                              call = rlang::caller_env()) {
+  opt <- getOption("tidycreel.tz")
+  if (is.null(tz)) tz <- opt
   if (is.null(tz)) {
-    creel_abort(
-      c(
-        "A night design needs a time zone.",
-        "x" = "Neither {.arg tz} nor the {.field tidycreel.tz} option is set.",
-        "i" = "Shift lengths across a daylight-saving change, and times given as POSIXct, \\
-               are read in it.",
-        "i" = "Pass e.g. {.code tz = \"America/Chicago\"}, or set the {.field tidycreel.tz} \\
-               option once per session."
-      ),
-      class = "creel_error_night_tz_required",
-      call = call
+    msg <- c(
+      "{what} needs a time zone.",
+      "x" = "Neither {.arg tz} nor the {.field tidycreel.tz} option is set."
     )
+    if (!is.null(detail)) {
+      msg <- c(msg, "i" = detail)
+    }
+    msg <- c(
+      msg,
+      "i" = "Pass e.g. {.code tz = \"America/Chicago\"}, or set the {.field tidycreel.tz} \\
+             option once per session."
+    )
+    creel_abort(msg, class = class, call = call)
   }
   if (!is.character(tz) || length(tz) != 1L || is.na(tz) || !tz %in% OlsonNames()) {
     creel_abort(
@@ -119,9 +134,15 @@ resolve_design_tz <- function(tz, call = rlang::caller_env()) {
         "{.arg tz} must be one time zone name from {.fn OlsonNames}.",
         "x" = "Got {.val {tz}}."
       ),
-      class = "creel_error_night_tz_required",
+      class = class,
       call = call
     )
+  }
+  if (is.null(opt) && !isTRUE(tz_reminder_state$reminded)) {
+    tz_reminder_state$reminded <- TRUE
+    cli::cli_inform(c(
+      "i" = "Set {.code options(tidycreel.tz = \"{tz}\")} to avoid repeating {.arg tz}."
+    ))
   }
   tz
 }

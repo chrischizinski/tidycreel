@@ -154,3 +154,53 @@ test_that("#368 review: a sunset rounding to midnight is refused, not written as
   expect_error(daylight_shifts(as.Date("2024-06-21"), 40.7, -99.1, "America/Chicago", cutoffs = c("13:30", NA)),
                "cutoffs")
 })
+
+test_that("#452: daylight_shifts() falls back to tidycreel.tz, errors when unset, and reminds once per session", {
+  old_reminded <- tz_reminder_state$reminded
+  tz_reminder_state$reminded <- FALSE
+  withr::defer(tz_reminder_state$reminded <- old_reminded)
+
+  day <- as.Date("2024-06-21")
+  # Neither tz nor tidycreel.tz set: errors without consuming the reminder.
+  withr::local_options(tidycreel.tz = NULL)
+  expect_no_message(
+    expect_error(daylight_shifts(day, 40.699, -99.083), class = "creel_error_tz_required")
+  )
+  # Invalid tz errors without consuming the reminder.
+  expect_no_message(
+    expect_error(daylight_shifts(day, 40.699, -99.083, tz = "Mars/Olympus"), class = "creel_error_tz_required")
+  )
+
+  # A day-only design does not use tz and emits no reminder.
+  day_cal <- data.frame(date = day + 0:1, day_type = c("weekday", "weekend"))
+  expect_no_message(creel_design(day_cal, date = date, strata = day_type))
+
+  # First valid call while tidycreel.tz is unset emits one line explaining how to set it.
+  expect_message(
+    explicit <- daylight_shifts(day, 40.699, -99.083, tz = "America/Chicago"),
+    "options\\(tidycreel\\.tz"
+  )
+  # Subsequent calls in the same session are quiet (both daylight_shifts and night creel_design).
+  expect_no_message(daylight_shifts(day, 40.699, -99.083, tz = "America/Chicago"))
+  night_cal <- data.frame(date = day + 0:1, day_type = c("weekday", "weekend"),
+                          shift_start = "19:30", shift_end = "06:00")
+  expect_no_message(
+    creel_design(night_cal, date = date, strata = day_type, day_start = "12:00", tz = "America/Chicago")
+  )
+
+  # Night creel_design() shares the same once-per-session reminder state.
+  tz_reminder_state$reminded <- FALSE
+  expect_message(
+    creel_design(night_cal, date = date, strata = day_type, day_start = "12:00", tz = "America/Chicago"),
+    "options\\(tidycreel\\.tz"
+  )
+  expect_no_message(daylight_shifts(day, 40.699, -99.083, tz = "America/Chicago"))
+
+  # Falling back to tidycreel.tz works without a reminder; explicit tz overrides the option.
+  tz_reminder_state$reminded <- FALSE
+  withr::local_options(tidycreel.tz = "America/Chicago")
+  expect_no_message(from_opt <- daylight_shifts(day, 40.699, -99.083))
+  expect_identical(from_opt, explicit)
+  expect_no_message(from_arg <- daylight_shifts(day, 40.699, -99.083, tz = "America/Denver"))
+  expect_false(identical(from_arg$start_time, from_opt$start_time))
+})

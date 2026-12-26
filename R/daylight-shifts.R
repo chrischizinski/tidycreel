@@ -26,6 +26,7 @@
 #' @param lon Longitude in decimal degrees, positive east (so negative in the
 #'   Americas).
 #' @param tz Time zone name, e.g. `"America/Chicago"` (see [OlsonNames()]).
+#'   Defaults to `getOption("tidycreel.tz")`, never to the computer's own zone.
 #' @param cutoffs Clock times (`"HH:MM"`, local) that divide the day into
 #'   shifts. One cutoff gives two shifts (AM: sunrise to cutoff; PM: cutoff to
 #'   sunset); `k` cutoffs give `k + 1`. With `night = TRUE` they divide the
@@ -83,7 +84,7 @@
 #'   [day_length()]
 #' @family "Scheduling"
 #' @export
-daylight_shifts <- function(date, lat, lon, tz, cutoffs = if (night) character(0) else "13:30",
+daylight_shifts <- function(date, lat, lon, tz = NULL, cutoffs = if (night) character(0) else "13:30",
                             horizon = "sunset", night = FALSE) {
   if (!isTRUE(night) && !isFALSE(night)) {
     creel_abort("{.arg night} must be {.code TRUE} or {.code FALSE}.")
@@ -96,12 +97,12 @@ daylight_shifts <- function(date, lat, lon, tz, cutoffs = if (night) character(0
   }
   checkmate::assert_number(lat, lower = -90, upper = 90)
   checkmate::assert_number(lon, lower = -180, upper = 180)
-  if (!is.character(tz) || length(tz) != 1L || !tz %in% OlsonNames()) {
-    creel_abort(c(
-      "{.arg tz} must be one time zone name from {.fn OlsonNames}.",
-      "x" = "Got {.val {tz}}."
-    ))
-  }
+  tz <- resolve_design_tz( # nolint: object_usage_linter
+    tz,
+    what = "{.fn daylight_shifts}",
+    detail = NULL,
+    class = "creel_error_tz_required"
+  )
   hhmm <- "^([01][0-9]|2[0-3]):[0-5][0-9]$"
   if (!is.character(cutoffs) || (!night && length(cutoffs) == 0L) || anyNA(cutoffs) ||
         !all(grepl(hhmm, cutoffs))) {
