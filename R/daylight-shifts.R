@@ -17,7 +17,8 @@
 #'
 #' Day length alone needs only latitude ([day_length()]), but *where* a clock
 #' cutoff falls within the day also depends on longitude and the time zone,
-#' including daylight saving time, so all three are required here.
+#' including daylight saving time, so all three must be known (via `tz` or
+#' `options(tidycreel.tz)`).
 #' [day_length()] uses a different model (Forsythe et al. 1995) and is meant
 #' for simulation; the two can differ by a minute or two.
 #'
@@ -27,6 +28,8 @@
 #'   Americas).
 #' @param tz Time zone name, e.g. `"America/Chicago"` (see [OlsonNames()]).
 #'   Defaults to `getOption("tidycreel.tz")`, never to the computer's own zone.
+#'   When supplied explicitly while `tidycreel.tz` is unset, emits a
+#'   once-per-session reminder showing how to set the option.
 #' @param cutoffs Clock times (`"HH:MM"`, local) that divide the day into
 #'   shifts. One cutoff gives two shifts (AM: sunrise to cutoff; PM: cutoff to
 #'   sunset); `k` cutoffs give `k + 1`. With `night = TRUE` they divide the
@@ -97,12 +100,6 @@ daylight_shifts <- function(date, lat, lon, tz = NULL, cutoffs = if (night) char
   }
   checkmate::assert_number(lat, lower = -90, upper = 90)
   checkmate::assert_number(lon, lower = -180, upper = 180)
-  tz <- resolve_design_tz( # nolint: object_usage_linter
-    tz,
-    what = "{.fn daylight_shifts}",
-    detail = NULL,
-    class = "creel_error_tz_required"
-  )
   hhmm <- "^([01][0-9]|2[0-3]):[0-5][0-9]$"
   if (!is.character(cutoffs) || (!night && length(cutoffs) == 0L) || anyNA(cutoffs) ||
         !all(grepl(hhmm, cutoffs))) {
@@ -120,6 +117,12 @@ daylight_shifts <- function(date, lat, lon, tz = NULL, cutoffs = if (night) char
     })
   }
   depression <- resolve_horizon(horizon) # nolint: object_usage_linter
+  tz <- resolve_design_tz( # nolint: object_usage_linter
+    tz,
+    fn = "daylight_shifts",
+    detail = NULL,
+    class = "creel_error_tz_required"
+  )
 
   if (night) {
     return(night_shifts(date, lat, lon, tz, cut_min, depression))

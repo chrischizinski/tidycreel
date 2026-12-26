@@ -105,6 +105,7 @@ tz_reminder_state$reminded <- FALSE
 #' @noRd
 resolve_design_tz <- function(tz,
                               what = "A night design",
+                              fn = NULL,
                               detail = paste(
                                 "Shift lengths across a daylight-saving change,",
                                 "and times given as POSIXct, are read in it."
@@ -114,8 +115,9 @@ resolve_design_tz <- function(tz,
   opt <- getOption("tidycreel.tz")
   if (is.null(tz)) tz <- opt
   if (is.null(tz)) {
+    header <- if (is.null(fn)) "{what} needs a time zone." else "{.fn {fn}} needs a time zone."
     msg <- c(
-      "{what} needs a time zone.",
+      header,
       "x" = "Neither {.arg tz} nor the {.field tidycreel.tz} option is set."
     )
     if (!is.null(detail)) {

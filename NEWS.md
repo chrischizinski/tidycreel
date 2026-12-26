@@ -1,5 +1,12 @@
 # tidycreel (development version)
 
+* `daylight_shifts()` now defaults `tz` to `getOption("tidycreel.tz")` instead
+  of requiring the argument on every call, raises `creel_error_tz_required`
+  when neither `tz` nor `tidycreel.tz` is set or valid (never falling back to
+  `Sys.timezone()`), and shares a once-per-session reminder with night
+  `creel_design()` when `tz` is supplied explicitly while `tidycreel.tz` is
+  unset (#452).
+
 
 # tidycreel 9.0.0 "Longnose Gar"
 

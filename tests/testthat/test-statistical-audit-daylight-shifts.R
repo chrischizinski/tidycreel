@@ -161,15 +161,29 @@ test_that("#452: daylight_shifts() falls back to tidycreel.tz, errors when unset
   withr::defer(tz_reminder_state$reminded <- old_reminded)
 
   day <- as.Date("2024-06-21")
-  # Neither tz nor tidycreel.tz set: errors without consuming the reminder.
+  # Neither tz nor tidycreel.tz set: errors with formatted function name without consuming the reminder.
   withr::local_options(tidycreel.tz = NULL)
   expect_no_message(
-    expect_error(daylight_shifts(day, 40.699, -99.083), class = "creel_error_tz_required")
+    err <- expect_error(daylight_shifts(day, 40.699, -99.083), class = "creel_error_tz_required")
   )
-  # Invalid tz errors without consuming the reminder.
+  expect_false(grepl("\\{\\.fn", conditionMessage(err)))
+  expect_match(conditionMessage(err), "`daylight_shifts\\(\\)` needs a time zone\\.")
+  expect_false(tz_reminder_state$reminded)
+  # Invalid tz, cutoffs, or horizon errors without consuming the reminder.
   expect_no_message(
     expect_error(daylight_shifts(day, 40.699, -99.083, tz = "Mars/Olympus"), class = "creel_error_tz_required")
   )
+  expect_no_message(
+    expect_error(daylight_shifts(day, 40.699, -99.083, tz = "America/Chicago", cutoffs = "bad"), "cutoffs")
+  )
+  expect_no_message(
+    expect_error(daylight_shifts(day, 40.699, -99.083, tz = "America/Chicago", cutoffs = c("16:00", "11:00")),
+                 "increasing")
+  )
+  expect_no_message(
+    expect_error(daylight_shifts(day, 40.699, -99.083, tz = "America/Chicago", horizon = "bogus"))
+  )
+  expect_false(tz_reminder_state$reminded)
 
   # A day-only design does not use tz and emits no reminder.
   day_cal <- data.frame(date = day + 0:1, day_type = c("weekday", "weekend"))
